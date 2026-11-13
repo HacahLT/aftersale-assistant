@@ -1,0 +1,57 @@
+[
+  {
+    "id": "T-1001",
+    "title": "空调不制冷",
+    "status": "处理中",
+    "contact": "13800001111",
+    "description": "客厅挂机开制冷后出风不凉，已清洗滤网无效。",
+    "priority": "high",
+    "assignee": "张师傅",
+    "created_at": "2026-10-28T10:20:00+08:00",
+    "updated_at": "2026-11-04T15:30:00+08:00"
+  },
+  {
+    "id": "T-1002",
+    "title": "无法登录账号",
+    "status": "待处理",
+    "contact": "13900002222",
+    "description": "输入正确密码仍提示密码错误，已尝试重置未成功。",
+    "priority": "medium",
+    "assignee": null,
+    "created_at": "2026-11-01T09:00:00+08:00",
+    "updated_at": "2026-11-01T09:00:00+08:00"
+  },
+  {
+    "id": "T-1003",
+    "title": "申请退换货",
+    "status": "已完成",
+    "contact": "13700003333",
+    "description": "收到商品外包装破损，申请换货。",
+    "priority": "medium",
+    "assignee": "李客服",
+    "created_at": "2026-10-20T14:10:00+08:00",
+    "updated_at": "2026-10-25T11:00:00+08:00"
+  },
+  {
+    "id": "T-1004",
+    "title": "配件缺失",
+    "status": "处理中",
+    "contact": "13600004444",
+    "description": "开箱发现说明书和遥控器缺失。",
+    "priority": "low",
+    "assignee": "王仓管",
+    "created_at": "2026-11-02T16:40:00+08:00",
+    "updated_at": "2026-11-03T10:15:00+08:00"
+  },
+  {
+    "id": "T-1005",
+    "title": "保修政策咨询跟进",
+    "status": "已关闭",
+    "contact": "13500005555",
+    "description": "用户咨询延保规则，已答复并关闭。",
+    "priority": "low",
+    "assignee": "赵客服",
+    "created_at": "2026-10-15T11:25:00+08:00",
+    "updated_at": "2026-10-15T12:00:00+08:00"
+  }
+]

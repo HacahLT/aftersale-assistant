@@ -1,0 +1,290 @@
+<script setup>
+import { nextTick, ref } from 'vue'
+
+const input = ref('查一下工单 T-1001')
+const sending = ref(false)
+const messages = ref([])
+const listRef = ref(null)
+
+function scrollToBottom() {
+  nextTick(() => {
+    if (listRef.value) {
+      listRef.value.scrollTop = listRef.value.scrollHeight
+    }
+  })
+}
+
+function parseSseChunk(buffer) {
+  const events = []
+  const parts = buffer.split('\n\n')
+  const rest = parts.pop() ?? ''
+  for (const part of parts) {
+    if (!part.trim()) continue
+    let event = 'message'
+    const dataLines = []
+    for (const line of part.split('\n')) {
+      if (line.startsWith('event:')) event = line.slice(6).trim()
+      else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim())
+    }
+    if (!dataLines.length) continue
+    try {
+      events.push({ event, data: JSON.parse(dataLines.join('\n')) })
+    } catch {
+      events.push({ event, data: { raw: dataLines.join('\n') } })
+    }
+  }
+  return { events, rest }
+}
+
+async function send() {
+  const text = input.value.trim()
+  if (!text || sending.value) return
+
+  messages.value.push({ role: 'user', content: text })
+  input.value = ''
+  sending.value = true
+  scrollToBottom()
+
+  const assistant = {
+    role: 'assistant',
+    content: '',
+    tools: [],
+  }
+  messages.value.push(assistant)
+
+  const history = messages.value
+    .filter((m) => m.role === 'user' || (m.role === 'assistant' && m.content))
+    .slice(0, -1)
+    .map((m) => ({ role: m.role, content: m.content }))
+  history.push({ role: 'user', content: text })
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages: history }),
+    })
+    if (!res.ok || !res.body) {
+      throw new Error(`请求失败: ${res.status}`)
+    }
+
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+
+    while (true) {
+      const { done, value } = await reader.read()
+      if (done) break
+      buffer += decoder.decode(value, { stream: true })
+      const { events, rest } = parseSseChunk(buffer)
+      buffer = rest
+      for (const { event, data } of events) {
+        if (event === 'token') {
+          assistant.content += data.content || ''
+          scrollToBottom()
+        } else if (event === 'tool_call') {
+          assistant.tools.push({
+            id: data.id,
+            name: data.name,
+            arguments: data.arguments,
+            result: null,
+          })
+          scrollToBottom()
+        } else if (event === 'tool_result') {
+          const item = assistant.tools.find((t) => t.id === data.id)
+          if (item) item.result = data.result
+          else {
+            assistant.tools.push({
+              id: data.id,
+              name: data.name,
+              arguments: {},
+              result: data.result,
+            })
+          }
+          scrollToBottom()
+        } else if (event === 'error') {
+          assistant.content += `\n[错误] ${data.message || '未知错误'}`
+        }
+      }
+    }
+  } catch (err) {
+    assistant.content = `[错误] ${err.message || err}`
+  } finally {
+    sending.value = false
+    scrollToBottom()
+  }
+}
+
+function onKeydown(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault()
+    send()
+  }
+}
+</script>
+
+<template>
+  <div class="page">
+    <header class="header">
+      <h1>售后智能助手</h1>
+      <p>第 1 周验收：流式对话 + get_ticket 工具调用（DeepSeek）</p>
+    </header>
+
+    <main ref="listRef" class="messages">
+      <div v-if="!messages.length" class="empty">
+        试试发送：「查一下工单 T-1001」
+      </div>
+      <div
+        v-for="(msg, idx) in messages"
+        :key="idx"
+        class="bubble"
+        :class="msg.role"
+      >
+        <div class="role">{{ msg.role === 'user' ? '你' : '助手' }}</div>
+        <div v-if="msg.tools?.length" class="tools">
+          <div v-for="tool in msg.tools" :key="tool.id" class="tool">
+            <div class="tool-title">调用工具：{{ tool.name }}</div>
+            <pre>{{ JSON.stringify(tool.arguments, null, 2) }}</pre>
+            <div v-if="tool.result" class="tool-result">
+              <div class="tool-title">工具结果</div>
+              <pre>{{ JSON.stringify(tool.result, null, 2) }}</pre>
+            </div>
+          </div>
+        </div>
+        <div class="content">{{ msg.content || (sending ? '…' : '') }}</div>
+      </div>
+    </main>
+
+    <footer class="composer">
+      <textarea
+        v-model="input"
+        rows="2"
+        placeholder="输入消息，Enter 发送"
+        :disabled="sending"
+        @keydown="onKeydown"
+      />
+      <button :disabled="sending || !input.trim()" @click="send">
+        {{ sending ? '发送中…' : '发送' }}
+      </button>
+    </footer>
+  </div>
+</template>
+
+<style scoped>
+.page {
+  max-width: 860px;
+  margin: 0 auto;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 20px 16px 24px;
+  box-sizing: border-box;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #1f2937;
+}
+
+.header h1 {
+  margin: 0 0 6px;
+  font-size: 1.5rem;
+}
+
+.header p {
+  margin: 0;
+  color: #6b7280;
+  font-size: 0.9rem;
+}
+
+.messages {
+  flex: 1;
+  overflow-y: auto;
+  margin: 16px 0;
+  padding: 12px;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  background: #fafafa;
+}
+
+.empty {
+  color: #9ca3af;
+  text-align: center;
+  margin-top: 48px;
+}
+
+.bubble {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  max-width: 90%;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.bubble.user {
+  margin-left: auto;
+  background: #dbeafe;
+}
+
+.bubble.assistant {
+  margin-right: auto;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+}
+
+.role {
+  font-size: 0.75rem;
+  color: #6b7280;
+  margin-bottom: 4px;
+}
+
+.tools {
+  margin-bottom: 8px;
+}
+
+.tool {
+  background: #f3f4f6;
+  border-radius: 8px;
+  padding: 8px;
+  margin-bottom: 6px;
+  font-size: 0.8rem;
+}
+
+.tool-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.tool pre {
+  margin: 0;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+
+.composer {
+  display: flex;
+  gap: 8px;
+}
+
+.composer textarea {
+  flex: 1;
+  resize: vertical;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font: inherit;
+}
+
+.composer button {
+  min-width: 96px;
+  border: none;
+  border-radius: 10px;
+  background: #2563eb;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.composer button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+</style>
