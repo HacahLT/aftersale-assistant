@@ -20,11 +20,26 @@ copy .env.example .env
 # 编辑 .env，写入真实 Key
 ```
 
+## 创建虚拟环境（首次一次）
+
+依赖装在项目内的 `.venv/`，不污染系统 Python；该目录已被 `.gitignore` 忽略，不会提交。
+
+```powershell
+cd D:\work\Code\aftersale-assistant
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+```
+
+`requirements.txt` 有增删后，重复执行最后一条 `pip install` 即可。
+
+> 若 `Activate.ps1` 被执行策略拦截，可以不激活，直接用完整路径 `.\.venv\Scripts\python.exe` 运行命令。
+
 ## 启动后端
 
 ```powershell
-cd D:\work\Code\aftersale-assistant\backend
-python -m pip install -r requirements.txt
+cd D:\work\Code\aftersale-assistant
+.\.venv\Scripts\Activate.ps1     # 提示符出现 (.venv) 表示已激活
+cd backend
 python -m uvicorn app.main:app --reload --host 127.0.0.1 --port 8000
 ```
 
