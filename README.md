@@ -62,9 +62,9 @@ aftersale-assistant/
   backend/app/{api,core,models,services,tools}
   backend/data/tickets.json   # mock 工单，含 T-1001
   frontend/                   # Vue3 + Vite
-  docs/学习与作品计划.md
+  docs/plan/学习与作品计划.md
 ```
 
 ## 后续
 
-第 1 周验收通过后进入第 2 周：RAG（上传文档 + 引用问答）。详见 `docs/学习与作品计划.md`。
+第 1 周验收通过后进入第 2 周：RAG（上传文档 + 引用问答）。详见 `docs/plan/学习与作品计划.md`。

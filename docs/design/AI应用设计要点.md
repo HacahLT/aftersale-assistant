@@ -225,4 +225,4 @@ history = [ system 强制插入 ] + 前端传来的 messages
 | 前端历史组装与 SSE 解析 | `frontend/src/App.vue` |
 | 配置 | `backend/app/core/config.py` |
 
-相关说明文档：[项目流程与功能说明](./项目流程与功能说明.md)
+相关说明文档：[项目流程与功能说明](../guide/项目流程与功能说明.md)
