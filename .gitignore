@@ -15,3 +15,6 @@ frontend/dist/
 .idea/
 .vscode/
 *.log
+
+# 本地密钥/部署记录（含明文密码，禁止提交）
+docs/jilu.md
