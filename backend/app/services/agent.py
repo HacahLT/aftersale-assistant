@@ -10,12 +10,15 @@ from openai.types.chat import ChatCompletionMessageParam
 from app.core.config import Settings, get_settings
 from app.models.schemas import ChatMessage
 from app.services.llm import create_llm_client
-from app.tools.tickets import execute_tool, tool_definitions
+from app.tools.knowledge import SEARCH_KNOWLEDGE_TOOL, execute_search_knowledge
+from app.tools.tickets import GET_TICKET_TOOL, execute_tool
 
 SYSTEM_PROMPT = """你是企业售后智能助手。
 - 当用户询问工单进度、状态、处理人等信息时，必须调用 get_ticket 工具查询，不要编造工单数据。
+- 当用户咨询产品使用、保修、退换货、故障处理、收费等知识类问题时，必须先调用 search_knowledge 工具检索知识库。
+- 回答知识类问题时，只依据 search_knowledge 返回的片段，并在句末用 [1]、[2] 标注来源编号；片段不足以回答时，明确说明知识库未覆盖，不要编造。
 - 根据工具返回结果用简洁中文回复用户。
-- 普通咨询可直接回答；与工单无关时不要强行调用工具。
+- 普通闲聊可直接回答；与工单、知识库都无关时不要强行调用工具。
 """
 
 
@@ -33,6 +36,23 @@ def _to_openai_messages(messages: list[ChatMessage]) -> list[ChatCompletionMessa
     return converted
 
 
+async def _run_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
+    if name == "get_ticket":
+        return execute_tool(name, args)
+    if name == "search_knowledge":
+        return await execute_search_knowledge(args)
+    return {"error": f"未知工具: {name}"}
+
+
+def _format_tool_content(name: str, result: dict[str, Any]) -> str:
+    if name == "search_knowledge" and result.get("found"):
+        parts = []
+        for r in result["results"]:
+            parts.append(f"[{r['ref']}]（来源：{r['title']}）{r['content']}")
+        return "\n\n".join(parts)
+    return json.dumps(result, ensure_ascii=False)
+
+
 async def stream_chat(
     messages: list[ChatMessage],
     *,
@@ -42,7 +62,7 @@ async def stream_chat(
     cfg = settings or get_settings()
     llm = client or create_llm_client(cfg)
     history: list[ChatCompletionMessageParam] = _to_openai_messages(messages)
-    tools = tool_definitions()
+    tools = [GET_TICKET_TOOL, SEARCH_KNOWLEDGE_TOOL]
 
     try:
         for _ in range(cfg.max_tool_rounds):
@@ -121,16 +141,37 @@ async def stream_chat(
                     "tool_call",
                     {"id": call["id"], "name": name, "arguments": args},
                 )
-                result = execute_tool(name, args)
-                yield _sse(
-                    "tool_result",
-                    {"id": call["id"], "name": name, "result": result},
-                )
+                result = await _run_tool(name, args)
+
+                if name == "search_knowledge" and result.get("found"):
+                    for r in result["results"]:
+                        yield _sse(
+                            "citation",
+                            {
+                                "ref": r["ref"],
+                                "chunk_id": r["chunk_id"],
+                                "title": r["title"],
+                                "seq": r["seq"],
+                                "score": r["score"],
+                                "snippet": r["content"][:200],
+                            },
+                        )
+
+                tool_result_payload: dict[str, Any] = {"id": call["id"], "name": name}
+                if name == "search_knowledge":
+                    tool_result_payload["result"] = {
+                        "found": result.get("found", False),
+                        "count": len(result.get("results", [])),
+                    }
+                else:
+                    tool_result_payload["result"] = result
+                yield _sse("tool_result", tool_result_payload)
+
                 history.append(
                     {
                         "role": "tool",
                         "tool_call_id": call["id"],
-                        "content": json.dumps(result, ensure_ascii=False),
+                        "content": _format_tool_content(name, result),
                     }
                 )
 
