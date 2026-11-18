@@ -12,6 +12,9 @@ CREATE TABLE IF NOT EXISTS documents (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- 同 source 唯一，支持幂等重导（ON CONFLICT (source)）
+CREATE UNIQUE INDEX IF NOT EXISTS documents_source_idx ON documents(source);
+
 -- 分块表：文档切分后的片段 + 向量
 CREATE TABLE IF NOT EXISTS chunks (
     id          BIGSERIAL PRIMARY KEY,
