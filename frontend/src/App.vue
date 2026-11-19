@@ -1,5 +1,7 @@
 <script setup>
 import { nextTick, ref } from 'vue'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 
 const input = ref('查一下工单 T-1001')
 const sending = ref(false)
@@ -36,6 +38,14 @@ function parseSseChunk(buffer) {
   return { events, rest }
 }
 
+// 渲染助手回复的 Markdown；先消毒（防 XSS），再把 [1][2] 引用编号高亮
+function renderContent(text) {
+  if (!text) return ''
+  const raw = marked.parse(text, { breaks: true })
+  const safe = DOMPurify.sanitize(raw)
+  return safe.replace(/\[(\d+)\]/g, '<span class="cite-ref">[$1]</span>')
+}
+
 async function send() {
   const text = input.value.trim()
   if (!text || sending.value) return
@@ -49,6 +59,7 @@ async function send() {
     role: 'assistant',
     content: '',
     tools: [],
+    citations: [],
   }
   messages.value.push(assistant)
 
@@ -102,6 +113,15 @@ async function send() {
             })
           }
           scrollToBottom()
+        } else if (event === 'citation') {
+          assistant.citations.push({
+            ref: data.ref,
+            title: data.title,
+            seq: data.seq,
+            score: data.score,
+            snippet: data.snippet,
+          })
+          scrollToBottom()
         } else if (event === 'error') {
           assistant.content += `\n[错误] ${data.message || '未知错误'}`
         }
@@ -127,12 +147,12 @@ function onKeydown(e) {
   <div class="page">
     <header class="header">
       <h1>售后智能助手</h1>
-      <p>第 1 周验收：流式对话 + get_ticket 工具调用（DeepSeek）</p>
+      <p>知识库问答（带引用）+ 工单查询</p>
     </header>
 
     <main ref="listRef" class="messages">
       <div v-if="!messages.length" class="empty">
-        试试发送：「查一下工单 T-1001」
+        试试发送：「空调保修多久」或「查一下工单 T-1001」
       </div>
       <div
         v-for="(msg, idx) in messages"
@@ -151,7 +171,23 @@ function onKeydown(e) {
             </div>
           </div>
         </div>
-        <div class="content">{{ msg.content || (sending ? '…' : '') }}</div>
+        <div v-if="msg.role === 'user'" class="content">{{ msg.content }}</div>
+        <div
+          v-else
+          class="content md"
+          v-html="msg.content ? renderContent(msg.content) : (sending ? '…' : '')"
+        ></div>
+        <div v-if="msg.citations?.length" class="citations">
+          <div class="cite-title">引用来源</div>
+          <div v-for="c in msg.citations" :key="c.ref" class="cite-card">
+            <div class="cite-head">
+              <span class="cite-ref">[{{ c.ref }}]</span>
+              <span class="cite-src">{{ c.title }} #{{ c.seq }}</span>
+              <span class="cite-score">{{ (c.score * 100).toFixed(0) }}%</span>
+            </div>
+            <div class="cite-snippet">{{ c.snippet }}</div>
+          </div>
+        </div>
       </div>
     </main>
 
@@ -259,6 +295,49 @@ function onKeydown(e) {
   white-space: pre-wrap;
 }
 
+.citations {
+  margin-top: 8px;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 8px;
+}
+
+.cite-title {
+  font-size: 0.75rem;
+  color: #6b7280;
+  margin-bottom: 6px;
+}
+
+.cite-card {
+  background: #f3f4f6;
+  border-radius: 8px;
+  padding: 6px 8px;
+  margin-bottom: 6px;
+  font-size: 0.8rem;
+}
+
+.cite-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+}
+
+.cite-src {
+  font-weight: 600;
+}
+
+.cite-score {
+  margin-left: auto;
+  color: #6b7280;
+  font-size: 0.75rem;
+}
+
+.cite-snippet {
+  white-space: pre-wrap;
+  word-break: break-word;
+  color: #4b5563;
+}
+
 .composer {
   display: flex;
   gap: 8px;
@@ -286,5 +365,35 @@ function onKeydown(e) {
 .composer button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
+}
+</style>
+
+<style>
+/* Markdown 渲染内容（v-html 注入，需非 scoped 才能命中；.md 只作用于助手回复） */
+.content.md {
+  white-space: normal;
+}
+
+.content.md p {
+  margin: 0 0 6px;
+}
+
+.content.md ul,
+.content.md ol {
+  margin: 0 0 6px;
+  padding-left: 20px;
+}
+
+.content.md li {
+  margin: 2px 0;
+}
+
+.content.md strong {
+  font-weight: 600;
+}
+
+.cite-ref {
+  color: #2563eb;
+  font-weight: 600;
 }
 </style>
