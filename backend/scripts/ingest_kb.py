@@ -15,11 +15,18 @@ sys.path.insert(0, str(ROOT))
 
 from app.db.pool import close_pool  # noqa: E402
 from app.services.ingest import ingest_file  # noqa: E402
+from app.services.tokenize import is_available  # noqa: E402
 
 KB_DIR = ROOT / "data" / "kb"
 
 
 async def main() -> None:
+    if not is_available():
+        print(
+            "[警告] 未安装 jieba：本次入库不会写入 tsv，关键词检索将失效。\n"
+            "       安装后请重新执行本脚本：python -m pip install jieba\n"
+        )
+
     files = sorted(KB_DIR.glob("*.md"))
     if not files:
         print(f"未找到语料：{KB_DIR}")

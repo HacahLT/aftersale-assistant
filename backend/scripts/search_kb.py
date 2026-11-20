@@ -1,4 +1,4 @@
-"""命令行检索知识库：验证检索链路。
+"""命令行检索知识库：验证检索链路（第 3 周起为混合检索）。
 
 用法：
     cd backend
@@ -13,8 +13,10 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]  # backend/
 sys.path.insert(0, str(ROOT))
 
+from app.core.config import get_settings  # noqa: E402
 from app.db.pool import close_pool  # noqa: E402
 from app.services.retrieval import search  # noqa: E402
+from app.services.tokenize import is_available, tokenize  # noqa: E402
 
 
 async def main() -> None:
@@ -23,14 +25,31 @@ async def main() -> None:
         sys.exit(1)
     query = sys.argv[1]
 
+    if not is_available():
+        print("[警告] 未安装 jieba，关键词路已降级（仅向量检索）。"
+              "安装：python -m pip install jieba\n")
+
+    tokens = tokenize(query)
+    print(f"query: {query}")
+    print(f"分词: {tokens}\n")
+
     results = await search(query)
     if not results:
         print("未检索到相关内容")
     else:
-        for r in results:
-            print(f"[{r['score']:.4f}] {r['title']} #{r['seq']}")
+        cfg = get_settings()
+        for i, r in enumerate(results, start=1):
+            print(
+                f"{i}. [{r['score']:.4f}] {r['title']} #{r['seq']} "
+                f"(rrf={r['rrf_score']:.4f})"
+            )
             print(f"    {r['content'][:120]}")
             print()
+        if results[0]["score"] < cfg.relevance_threshold:
+            print(
+                f"提示：Top1 相似度 {results[0]['score']:.4f} "
+                f"低于阈值 {cfg.relevance_threshold}，按拒答策略应判为「知识库未覆盖」"
+            )
     await close_pool()
 
 

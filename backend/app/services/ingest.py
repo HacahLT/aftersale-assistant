@@ -7,6 +7,7 @@ from app.core.config import get_settings
 from app.db.pool import get_pool
 from app.services.chunking import chunk_markdown
 from app.services.embeddings import embed_texts
+from app.services.tokenize import to_tsvector_text
 
 SUPPORTED_EXTS = {".md", ".markdown", ".txt"}
 
@@ -62,11 +63,18 @@ async def ingest_text(
             )
             # 幂等：先删该文档旧 chunk，再整体重插
             await conn.execute("DELETE FROM chunks WHERE document_id = $1", doc_id)
+            # tsv 由应用层 jieba 分词后写入（Postgres 默认分词器不切中文）
             await conn.executemany(
-                "INSERT INTO chunks (document_id, seq, content, embedding) "
-                "VALUES ($1, $2, $3, $4::vector)",
+                "INSERT INTO chunks (document_id, seq, content, embedding, tsv) "
+                "VALUES ($1, $2, $3, $4::vector, to_tsvector('simple', $5))",
                 [
-                    (doc_id, i + 1, chunks[i], _vec_to_str(vectors[i]))
+                    (
+                        doc_id,
+                        i + 1,
+                        chunks[i],
+                        _vec_to_str(vectors[i]),
+                        to_tsvector_text(chunks[i]),
+                    )
                     for i in range(len(chunks))
                 ],
             )

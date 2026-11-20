@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     chunk_size: int = 400      # 分块目标字数
     chunk_overlap: int = 60    # 相邻块重叠字数
     top_k: int = 5             # 检索返回的片段数
+    recall_k: int = 20         # 混合检索每路召回数量（召回后再融合）
+    rrf_k: int = 60            # RRF 融合常数，score = Σ 1/(rrf_k + rank)
+    relevance_threshold: float = 0.45  # 低于该相似度视为知识库未覆盖（第 3 周拒答用）
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
