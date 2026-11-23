@@ -1,8 +1,8 @@
 # 第 3 周计划：RAG 调优（混合检索 + 拒答）
 
-> 状态：待开工
-> 日期：2026-11-20
-> 关联：[学习与作品计划](学习与作品计划.md) 第 3 周；[第 2 周 RAG 计划](第2周-RAG计划.md) 第七节交接项；存储选型见 [ADR-001-存储选型](../adr/ADR-001-存储选型.md)
+> 状态：进行中（任务 1、3 已完成；任务 2/4/5 待做）
+> 日期：2026-11-20（初版） / 2026-11-23（更新）
+> 关联：[学习与作品计划](学习与作品计划.md) 第 3 周；[第 2 周 RAG 计划](第2周-RAG计划.md) 第七节交接项；存储选型见 [ADR-001-存储选型](../adr/ADR-001-存储选型.md)；过程与数据见 [第 3 周 RAG 调优实录](../interview/第3周-RAG调优实录.md)
 
 ---
 
@@ -26,7 +26,7 @@
 
 | 顺序 | 任务 | 验收 |
 |------|------|------|
-| 1 | 混合检索：向量 + 关键词双路召回，RRF 融合 | 故障码「E4」这类关键词问题能召回正确片段 |
+| 1 | 混合检索：向量 + 关键词双路召回，cos + 关键词加成融合 | 故障码「E4」这类关键词问题能召回正确片段 |
 | 2 | 相似度阈值拒答 | 问知识库外的内容 → 不瞎编，明确说未覆盖并建议建单 |
 | 3 | 分块调参：清掉元数据噪声块 | Top-5 里不再出现「类型：保修」这类空壳块 |
 | 4 | 15–20 题手测集 + 错误分类 | 有一张错误类型表（检索错 / 上下文不够 / 模型胡说 / 工具失败） |
@@ -51,8 +51,9 @@
 3. **双路召回**：一次查询里
    - 向量路：`ORDER BY embedding <=> query_vec LIMIT 20`
    - 关键词路：`tsv @@ plainto_tsquery(分词后的 query) ORDER BY ts_rank DESC LIMIT 20`
-4. **RRF 融合**：`score = Σ 1/(k + rank)`（k 取 60），合并两路结果后取 Top-5
-   - 好处：不需要把两种分数归一化，直接按排名融合，简单稳健
+4. **融合打分**：`最终分 = cos + 0.15 × kw_norm`（`kw_norm` = 本条 `ts_rank` / 本轮最高 `ts_rank`）
+   - 排序依据与展示分数统一，不再出现「cos 高却排后面」
+   - 为什么不用 RRF / 加权平均：见 [调优实录 2.3](../interview/第3周-RAG调优实录.md)（三轮迭代过程）
 5. **重导入**：schema 变了，需要重跑 `init_db.py` + `ingest_kb.py`（幂等，重导即可）
 
 **验收**：`search_kb.py "E4 是什么故障"` → 含 E4 的片段进入 Top-5（对比改之前）。同时「空调保修多久」不能变差。
@@ -136,7 +137,7 @@
 | `backend/app/services/retrieval.py` | 改 | 双路召回 + RRF 融合；返回值带最高分 |
 | `backend/app/tools/knowledge.py` | 改 | 阈值判断，低于阈值返回 `found: false` |
 | `backend/app/services/agent.py` | 改 | prompt 补拒答规则 |
-| `backend/app/core/config.py` | 改 | 加 `relevance_threshold`、`recall_k`、`rrf_k` |
+| `backend/app/core/config.py` | 改 | 加 `relevance_threshold`、`recall_k`、`hybrid_kw_bonus` |
 | `backend/requirements.txt` | 改 | 加 `jieba` |
 | `backend/data/eval/` | 新增 | 手测集 |
 | `frontend/src/App.vue` | 小改 | 可选：`found: false` 时展示「建议建单」提示 |
