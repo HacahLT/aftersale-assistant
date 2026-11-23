@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     chunk_overlap: int = 60    # 相邻块重叠字数
     top_k: int = 5             # 检索返回的片段数
     recall_k: int = 20         # 混合检索每路召回数量（召回后再融合）
-    rrf_k: int = 60            # RRF 融合常数，score = Σ 1/(rrf_k + rank)
+    hybrid_kw_bonus: float = 0.15  # 关键词命中的加分上限：最终分 = cos + bonus*kw_norm
     relevance_threshold: float = 0.45  # 低于该相似度视为知识库未覆盖（第 3 周拒答用）
     cors_origins: list[str] = [
         "http://localhost:5173",

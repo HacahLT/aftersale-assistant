@@ -40,14 +40,14 @@ async def main() -> None:
         cfg = get_settings()
         for i, r in enumerate(results, start=1):
             print(
-                f"{i}. [{r['score']:.4f}] {r['title']} #{r['seq']} "
-                f"(rrf={r['rrf_score']:.4f})"
+                f"{i}. [相关度 {r['score']:.4f}] {r['title']} #{r['seq']} "
+                f"(cos={r['cos']:.4f} 关键词={r['kw_norm']:.2f})"
             )
             print(f"    {r['content'][:120]}")
             print()
-        if results[0]["score"] < cfg.relevance_threshold:
+        if results[0]["cos"] < cfg.relevance_threshold:
             print(
-                f"提示：Top1 相似度 {results[0]['score']:.4f} "
+                f"提示：Top1 余弦 {results[0]['cos']:.4f} "
                 f"低于阈值 {cfg.relevance_threshold}，按拒答策略应判为「知识库未覆盖」"
             )
     await close_pool()

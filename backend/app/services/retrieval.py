@@ -1,8 +1,16 @@
 """向量检索（第 2 周）+ 混合检索（第 3 周）。
 
-第 3 周改动：向量路与关键词路各召回 recall_k 条，用 RRF 融合后取 top_k。
-- 排序看 RRF 融合分（两路都排得靠前的片段更可信）
-- 展示分仍用余弦相似度（前端显示成百分比，语义直观）
+混合检索的两条路：
+- 向量路：语义相似，召回「意思像」的片段
+- 关键词路：字面命中（故障码/型号/专有名词），召回「字面像」的片段
+
+融合方式（第 3 周定稿）：**cos 为主 + 关键词加成**
+    最终分 = cos + hybrid_kw_bonus * kw_norm        (上限 1.0)
+    kw_norm = 本条 ts_rank / 本轮关键词结果的最大 ts_rank
+
+为什么不用 RRF：RRF 只按名次算分，会得出「cos 0.63 排在 cos 0.62 后面」这种
+反直觉结果；加权平均又会压低单路命中的分数。加分制保证「单路不挨罚、双路有加分」，
+且排序依据与展示分数是同一个值。
 """
 from __future__ import annotations
 
@@ -18,36 +26,38 @@ def _vec_to_str(vec: list[float]) -> str:
     return "[" + ",".join(str(x) for x in vec) + "]"
 
 
-def _rrf_fuse(
+def _hybrid_fuse(
     vec_rows: list[Any],
     kw_rows: list[Any],
     *,
-    rrf_k: int,
     limit: int,
+    kw_bonus: float,
 ) -> list[dict[str, Any]]:
-    """倒数排名融合：score = Σ 1/(rrf_k + rank)，两路同一片段累加。"""
-    scores: dict[int, float] = {}
-    merged: dict[int, dict[str, Any]] = {}
+    """合并两路召回结果，按 cos + 关键词加成 排序。"""
+    candidates: dict[int, dict[str, Any]] = {}
 
-    for rank, row in enumerate(vec_rows, start=1):
-        cid = row["chunk_id"]
-        scores[cid] = scores.get(cid, 0.0) + 1.0 / (rrf_k + rank)
-        merged[cid] = dict(row)
+    for row in vec_rows:
+        candidates.setdefault(row["chunk_id"], dict(row))
 
-    for rank, row in enumerate(kw_rows, start=1):
-        cid = row["chunk_id"]
-        scores[cid] = scores.get(cid, 0.0) + 1.0 / (rrf_k + rank)
-        merged.setdefault(cid, dict(row))
+    kw_max = max((float(row["kw_rank"]) for row in kw_rows), default=0.0)
+    for row in kw_rows:
+        item = candidates.setdefault(row["chunk_id"], dict(row))
+        item["kw_rank"] = float(row["kw_rank"])
 
-    ranked = sorted(scores.items(), key=lambda kv: kv[1], reverse=True)[:limit]
+    for item in candidates.values():
+        cos = max(0.0, float(item.get("vec_score") or 0.0))
+        kw_rank = float(item.get("kw_rank") or 0.0)
+        kw_norm = (kw_rank / kw_max) if kw_max > 0 else 0.0
+        item["kw_norm"] = round(kw_norm, 4)
+        item["cos"] = round(cos, 4)
+        item["score"] = round(min(1.0, cos + kw_bonus * kw_norm), 4)
 
-    results: list[dict[str, Any]] = []
-    for cid, rrf_score in ranked:
-        item = merged[cid]
-        item["rrf_score"] = round(rrf_score, 6)
-        item["score"] = round(float(item.get("vec_score") or 0.0), 4)
-        results.append(item)
-    return results
+    ranked = sorted(
+        candidates.values(),
+        key=lambda x: (x["score"], x["chunk_id"]),
+        reverse=True,
+    )
+    return ranked[:limit]
 
 
 async def search(
@@ -56,7 +66,7 @@ async def search(
     top_k: int | None = None,
     recall_k: int | None = None,
 ) -> list[dict[str, Any]]:
-    """混合检索：向量召回 + 关键词召回 → RRF 融合 → Top-K。"""
+    """混合检索：向量召回 + 关键词召回 → cos + 关键词加成 → Top-K。"""
     cfg = get_settings()
     k = top_k or cfg.top_k
     n = recall_k or cfg.recall_k
@@ -106,4 +116,4 @@ async def search(
             n,
         )
 
-    return _rrf_fuse(vec_rows, kw_rows, rrf_k=cfg.rrf_k, limit=k)
+    return _hybrid_fuse(vec_rows, kw_rows, limit=k, kw_bonus=cfg.hybrid_kw_bonus)
