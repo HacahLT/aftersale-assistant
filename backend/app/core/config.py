@@ -33,7 +33,14 @@ class Settings(BaseSettings):
     top_k: int = 5             # 检索返回的片段数
     recall_k: int = 20         # 混合检索每路召回数量（召回后再融合）
     hybrid_kw_bonus: float = 0.15  # 关键词命中的加分上限：最终分 = cos + bonus*kw_norm
-    relevance_threshold: float = 0.45  # 低于该相似度视为知识库未覆盖（第 3 周拒答用）
+
+    # 拒答判定（第 3 周）。全部基于 cos，不含关键词加成：
+    # - 关键词加分会把「字面命中但语义无关」的片段抬高，用它判拒答会误放行
+    # - 判据用 max(cos) 而非 Top-1 的 cos，因为排序按 score，关键词加成可能让低 cos 的排第一
+    reject_cos: float = 0.45       # max_cos 低于此值 → 直接拒答
+    accept_cos: float = 0.65       # max_cos 高于此值 → 直接放行（不看 lead）
+    min_lead: float = 0.05         # 灰色区间：首名领先第二名不足此值 → 拒答（无真正相关片段）
+    keep_ratio: float = 0.70       # 片段保留比例：cos >= max_cos * keep_ratio 的才喂给模型
     cors_origins: list[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",

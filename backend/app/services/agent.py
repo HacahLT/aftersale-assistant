@@ -17,6 +17,7 @@ SYSTEM_PROMPT = """你是企业售后智能助手。
 - 当用户询问工单进度、状态、处理人等信息时，必须调用 get_ticket 工具查询，不要编造工单数据。
 - 当用户咨询产品使用、保修、退换货、故障处理、收费等知识类问题时，必须先调用 search_knowledge 工具检索知识库。
 - 回答知识类问题时，只依据 search_knowledge 返回的片段，并在句末用 [1]、[2] 标注来源编号；片段不足以回答时，明确说明知识库未覆盖，不要编造。
+- 如果 search_knowledge 返回 found 为 false（知识库未覆盖），必须如实告知用户「知识库暂无相关内容」，并建议联系人工客服或创建工单；严禁凭常识编造答案。
 - 根据工具返回结果用简洁中文回复用户。
 - 普通闲聊可直接回答；与工单、知识库都无关时不要强行调用工具。
 """
@@ -163,6 +164,9 @@ async def stream_chat(
                         "found": result.get("found", False),
                         "count": len(result.get("results", [])),
                     }
+                    if not result.get("found"):
+                        tool_result_payload["result"]["reason"] = result.get("reason")
+                        tool_result_payload["result"]["message"] = result.get("message")
                 else:
                     tool_result_payload["result"] = result
                 yield _sse("tool_result", tool_result_payload)

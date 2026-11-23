@@ -1,4 +1,4 @@
-"""命令行检索知识库：验证检索链路（第 3 周起为混合检索）。
+"""命令行检索知识库：验证检索链路与拒答判定（第 3 周起为混合检索）。
 
 用法：
     cd backend
@@ -17,6 +17,7 @@ from app.core.config import get_settings  # noqa: E402
 from app.db.pool import close_pool  # noqa: E402
 from app.services.retrieval import search  # noqa: E402
 from app.services.tokenize import is_available, tokenize  # noqa: E402
+from app.tools.knowledge import assess_relevance  # noqa: E402
 
 
 async def main() -> None:
@@ -34,22 +35,37 @@ async def main() -> None:
     print(f"分词: {tokens}\n")
 
     results = await search(query)
+    cfg = get_settings()
+
     if not results:
-        print("未检索到相关内容")
+        print("未检索到任何结果 → 判为「知识库未覆盖」")
+        await close_pool()
+        return
+
+    for i, r in enumerate(results, start=1):
+        print(
+            f"{i}. [相关度 {r['score']:.4f}] {r['title']} #{r['seq']} "
+            f"(cos={r['cos']:.4f} 关键词={r['kw_norm']:.2f})"
+        )
+        print(f"    {r['content'][:120]}")
+        print()
+
+    verdict = assess_relevance(results)
+    if verdict["rejected"]:
+        print(
+            f"→ 判为「知识库未覆盖」(原因={verdict['reason']}, "
+            f"max_cos={verdict['max_cos']}, lead={verdict['lead']})"
+            f"\n   阈值: reject_cos={cfg.reject_cos} accept_cos={cfg.accept_cos} "
+            f"min_lead={cfg.min_lead}"
+        )
     else:
-        cfg = get_settings()
-        for i, r in enumerate(results, start=1):
-            print(
-                f"{i}. [相关度 {r['score']:.4f}] {r['title']} #{r['seq']} "
-                f"(cos={r['cos']:.4f} 关键词={r['kw_norm']:.2f})"
-            )
-            print(f"    {r['content'][:120]}")
-            print()
-        if results[0]["cos"] < cfg.relevance_threshold:
-            print(
-                f"提示：Top1 余弦 {results[0]['cos']:.4f} "
-                f"低于阈值 {cfg.relevance_threshold}，按拒答策略应判为「知识库未覆盖」"
-            )
+        keep_min = verdict["max_cos"] * cfg.keep_ratio
+        kept = [r for r in results if r["cos"] >= keep_min]
+        print(
+            f"→ 判定通过 (原因={verdict['reason']}, max_cos={verdict['max_cos']}, "
+            f"lead={verdict['lead']})；喂给模型 {len(kept)} 条"
+            f"（保留线 cos>={keep_min:.4f}）"
+        )
     await close_pool()
 
 
