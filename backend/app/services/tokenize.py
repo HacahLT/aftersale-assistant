@@ -8,6 +8,36 @@
 from __future__ import annotations
 
 import re
+import tempfile
+from pathlib import Path
+
+# 系统临时目录不可用时的退路：项目内 backend/.tmp（已被 .gitignore 忽略）
+_TMP_FALLBACK = Path(__file__).resolve().parents[2] / ".tmp"
+_BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+
+def _ensure_tempdir() -> Path | None:
+    """确保 tempfile 能拿到可用目录，返回最终生效的目录。
+
+    jieba 在 import/初始化时会调 `tempfile.gettempdir()`；若系统 Temp 不可写
+    （受限进程、ACL 异常等），会抛"没有可用临时目录"，进而让工具调用失败。
+    这里先探测一次，失败就显式指定到项目内 `backend/.tmp`，再退到 `backend/`。
+    """
+    try:
+        return Path(tempfile.gettempdir())
+    except Exception:  # noqa: BLE001 - 任何失败都退回到项目内目录
+        pass
+
+    for cand in (_TMP_FALLBACK, _BACKEND_DIR):
+        try:
+            # 已存在的目录不要再 mkdir：受限环境下建目录/改名可能被拦截。
+            if not cand.is_dir():
+                cand.mkdir(parents=True, exist_ok=True)
+            tempfile.tempdir = str(cand)
+            return cand
+        except Exception:  # noqa: BLE001 - 该候选不可用就试下一个
+            continue
+    return None
 
 # 领域词：不加进 jieba 词表会被切碎，影响召回
 DOMAIN_WORDS: tuple[str, ...] = (
@@ -95,12 +125,20 @@ def _get_jieba():
     global _jieba, _jieba_checked
     if not _jieba_checked:
         try:
+            # jieba 初始化时会取临时目录放缓存；先确保目录可用，
+            # 否则系统 Temp 不可用时抛的是 OSError 而非 ImportError。
+            tdir = _ensure_tempdir()
             import jieba  # noqa: PLC0415 - 惰性导入，未安装时不阻塞向量检索
+
+            # 显式指定缓存目录：受限环境里 backend/jieba.cache 可被直接加载，
+            # 避免 jieba 现场 dump 缓存时卡在写文件/改名上。
+            if tdir is not None:
+                jieba.dt.tmp_dir = str(tdir)
 
             for word in DOMAIN_WORDS:
                 jieba.add_word(word)
             _jieba = jieba
-        except ImportError:
+        except Exception:  # noqa: BLE001 - 未安装 / 临时目录不可用等，一律降级
             _jieba = None
         _jieba_checked = True
     return _jieba
