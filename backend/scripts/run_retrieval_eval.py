@@ -63,6 +63,8 @@ async def main() -> None:
         if ctype == "knowledge":
             hit_top1 = bool(top and top["title"] in exp)
             hit_topk = any(t in exp for t in titles)
+            # 期望文档在 Top-K 里排第几（用于「位置偏后」的定位）
+            exp_rank = next((i for i, r in enumerate(results, start=1) if r["title"] in exp), None)
             if verdict["rejected"]:
                 mark = "误拒"
             elif hit_top1:
@@ -77,6 +79,7 @@ async def main() -> None:
                 "top": top,
                 "hit_top1": hit_top1,
                 "hit_topk": hit_topk,
+                "exp_rank": exp_rank,
                 "verdict": verdict,
             }
             knowledge.append(row)
@@ -92,11 +95,15 @@ async def main() -> None:
             print(f"[{label}] {case['query']}")
             print("    无检索结果")
         else:
+            extra = ""
+            if ctype == "knowledge" and mark == "位置偏后":
+                extra = f"  ← 期望《{'/'.join(exp)}》排第 {exp_rank}"
             print(
                 f"[{label}] {case['query']}\n"
                 f"    Top1: {top['title']} #{top['seq']}  "
-                f"cos={top['cos']:.4f}  lead={verdict['lead']:.4f}  "
-                f"判定={verdict_label}  → {mark}"
+                f"top1_cos={top['cos']:.4f}  max_cos={verdict['max_cos']:.4f}  "
+                f"lead={verdict['lead']:.4f}  "
+                f"判定={verdict_label}  → {mark}{extra}"
             )
 
     # ---------------- 汇总 ----------------
@@ -123,43 +130,72 @@ async def main() -> None:
     print(f"查工单 {skipped} 题：跳过（走 get_ticket，留给端到端评测）")
 
     # ---------------- 阈值校准 ----------------
+    # 三段式判据下，cos 维度**不要求**该答题与应拒题完全分开：
+    #   - cos 很高的该答题走 accept_cos 直接放行
+    #   - cos 处于灰色区间的题靠 lead 区分
+    # 所以分三段检查：reject_cos 底线 / accept_cos 门槛 / 灰色区间 lead 可分性
     print("\n" + "=" * 60)
-    print("阈值校准")
+    print("阈值校准（三段式判据）")
     print("=" * 60)
+    print(
+        f"当前设置：reject_cos={cfg.reject_cos}  accept_cos={cfg.accept_cos}  "
+        f"min_lead={cfg.min_lead}  keep_ratio={cfg.keep_ratio}"
+    )
 
-    if knowledge and rejects:
-        k_min = min(knowledge, key=lambda r: r["verdict"]["max_cos"])
-        r_max = max(rejects, key=lambda r: r["verdict"]["max_cos"])
-        print(
-            f"该答题 max_cos 最低 = {k_min['verdict']['max_cos']:.4f}"
-            f"（{k_min['case']['id']} {k_min['case']['query']}）"
-        )
-        print(
-            f"应拒题 max_cos 最高 = {r_max['verdict']['max_cos']:.4f}"
-            f"（{r_max['case']['id']} {r_max['case']['query']}）"
-        )
-        print(f"当前设置：reject_cos={cfg.reject_cos}  accept_cos={cfg.accept_cos}  "
-              f"min_lead={cfg.min_lead}  keep_ratio={cfg.keep_ratio}")
-
-        k_min_lead = min(knowledge, key=lambda r: r["verdict"]["lead"])
-        r_max_lead = max(rejects, key=lambda r: r["verdict"]["lead"])
-        print(
-            f"\nlead：该答题最低 {k_min_lead['verdict']['lead']:.4f}"
-            f"（{k_min_lead['case']['id']}），"
-            f"应拒题最高 {r_max_lead['verdict']['lead']:.4f}"
-            f"（{r_max_lead['case']['id']}）"
-        )
-
-        lo, hi = r_max["verdict"]["max_cos"], k_min["verdict"]["max_cos"]
-        if hi > lo:
-            print(f"\n建议 reject_cos 落在 ({lo:.4f}, {hi:.4f}) 之间，例如 {(lo + hi) / 2:.2f}")
-        else:
-            print(
-                f"\n注意：区间不成立（该答题 {hi:.4f} <= 应拒题 {lo:.4f}），"
-                "说明语料或模型有问题，单纯调阈值解决不了"
-            )
-    else:
+    if not (knowledge and rejects):
         print("缺少 knowledge 或 reject 类题目，无法给出校准建议")
+        await close_pool()
+        return
+
+    # [1] reject_cos：必须低于所有该答题的 max_cos，否则该答题会被误拒
+    k_min_cos = min(knowledge, key=lambda r: r["verdict"]["max_cos"])
+    k_min_val = k_min_cos["verdict"]["max_cos"]
+    ok1 = cfg.reject_cos < k_min_val
+    print(
+        f"\n[1] reject_cos 底线\n"
+        f"    该答题 max_cos 最低 = {k_min_val:.4f}"
+        f"（{k_min_cos['case']['id']} {k_min_cos['case']['query']}）\n"
+        f"    reject_cos 须低于它，当前 {cfg.reject_cos} → "
+        f"{'OK，余量 %.4f' % (k_min_val - cfg.reject_cos) if ok1 else '过高，会误拒该答题'}"
+    )
+
+    # [2] accept_cos：必须高于所有应拒题的 max_cos，否则应拒题会被直接放行
+    r_max_cos = max(rejects, key=lambda r: r["verdict"]["max_cos"])
+    r_max_val = r_max_cos["verdict"]["max_cos"]
+    ok2 = cfg.accept_cos > r_max_val
+    print(
+        f"\n[2] accept_cos 门槛\n"
+        f"    应拒题 max_cos 最高 = {r_max_val:.4f}"
+        f"（{r_max_cos['case']['id']} {r_max_cos['case']['query']}）\n"
+        f"    accept_cos 须高于它，当前 {cfg.accept_cos} → "
+        f"{'OK，余量 %.4f' % (cfg.accept_cos - r_max_val) if ok2 else '过低，会直接放行应拒题'}"
+        + ("  ⚠ 余量小于 0.02，属小样本拟合" if ok2 and cfg.accept_cos - r_max_val < 0.02 else "")
+    )
+
+    # [3] 灰色区间内的 lead：该答题必须有明显领先，应拒题则不能有
+    grey_k = [r for r in knowledge if r["verdict"]["max_cos"] < cfg.accept_cos]
+    grey_r = [r for r in rejects if r["verdict"]["max_cos"] >= cfg.reject_cos]
+    print(f"\n[3] 灰色区间 lead 可分性")
+    print(f"    进入灰色区间：该答 {len(grey_k)} 题，应拒 {len(grey_r)} 题")
+    if grey_k and grey_r:
+        k_lead_min = min(grey_k, key=lambda r: r["verdict"]["lead"])
+        r_lead_max = max(grey_r, key=lambda r: r["verdict"]["lead"])
+        lo, hi = r_lead_max["verdict"]["lead"], k_lead_min["verdict"]["lead"]
+        ok3 = lo < cfg.min_lead <= hi
+        print(
+            f"    该答题 lead 最低 = {hi:.4f}（{k_lead_min['case']['id']}）\n"
+            f"    应拒题 lead 最高 = {lo:.4f}（{r_lead_max['case']['id']}）"
+        )
+        if hi > lo:
+            print(
+                f"    建议 min_lead 落在 ({lo:.4f}, {hi:.4f}] 之间，当前 {cfg.min_lead} → "
+                f"{'OK' if ok3 else '不在区间内，会误判'}"
+                + (f"（距下界仅 {cfg.min_lead - lo:.4f}）" if ok3 and cfg.min_lead - lo < 0.02 else "")
+            )
+        else:
+            print("    ⚠ lead 区间不成立：该答题的领先度还不如应拒题，cos/lead 无法区分")
+    else:
+        print("    灰色区间内题目不足（可能阈值设置使所有题都走了两端），无法验证 lead 判据")
 
     await close_pool()
 
