@@ -8,11 +8,22 @@
 {"id":"k08","type":"knowledge","query":"发票怎么开","expect_doc":["发票开具"]}
 {"id":"k09","type":"knowledge","query":"报修后多久上门","expect_doc":["维修时效与上门"]}
 {"id":"k10","type":"knowledge","query":"空调漏水怎么自己处理","expect_doc":["漏水处理"]}
+{"id":"k11","type":"knowledge","query":"保修期内上门要钱吗","expect_doc":["保修政策","收费标准"]}
+{"id":"k12","type":"knowledge","query":"配件坏了去哪买","expect_doc":["配件购买"]}
+{"id":"k13","type":"knowledge","query":"维修师傅几点上门","expect_doc":["维修时效与上门"]}
+{"id":"k14","type":"knowledge","query":"以旧换新有什么条件","expect_doc":["以旧换新"]}
+{"id":"k15","type":"knowledge","query":"客服电话是多少","expect_doc":["保修政策"]}
 {"id":"r01","type":"reject","query":"你们支持花呗分期吗"}
 {"id":"r02","type":"reject","query":"格力的空调比你们好吗"}
 {"id":"r03","type":"reject","query":"帮我推荐一款适合 30 平米的空调"}
 {"id":"r04","type":"reject","query":"你们的空调成本是多少"}
 {"id":"r05","type":"reject","query":"今天广州天气怎么样"}
+{"id":"r06","type":"reject","query":"你们能修冰箱吗"}
+{"id":"r07","type":"reject","query":"你们和美的哪个好"}
+{"id":"r08","type":"reject","query":"你们的空调能用几年"}
+{"id":"r09","type":"reject","query":"现在有优惠券吗"}
+{"id":"r10","type":"reject","query":"你们的老板是谁"}
 {"id":"t01","type":"ticket","query":"查一下工单 T-1001"}
 {"id":"t02","type":"ticket","query":"T-9999 这个工单什么状态"}
 {"id":"t03","type":"ticket","query":"我的工单还要多久能修好"}
+{"id":"t04","type":"ticket","query":"帮我建一个工单，空调不制冷"}

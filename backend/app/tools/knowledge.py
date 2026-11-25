@@ -33,7 +33,7 @@ SEARCH_KNOWLEDGE_TOOL: dict[str, Any] = {
 def assess_relevance(chunks: list[dict[str, Any]]) -> dict[str, Any]:
     """基于 cos 判定检索结果是否足以回答（第 3 周拒答策略）。
 
-    判据设计（实测 5 条查询得出）：
+    判据设计（实测 15 条手测集得出，见 data/eval/manual_cases.jsonl）：
     - 用 cos 而非 score：关键词加分会把「字面命中但语义无关」的片段抬高
     - 用 max(cos) 而非 Top-1 的 cos：排序按 score，低 cos 块可能因加成排第一
     - 「首名领先度 lead」是关键信号：该答的问题总有一块明显更相关（lead 0.10+），
@@ -43,6 +43,10 @@ def assess_relevance(chunks: list[dict[str, Any]]) -> dict[str, Any]:
       max_cos >= accept_cos            → 放行
       max_cos <  reject_cos            → 拒答
       灰色区间：lead >= min_lead 放行，否则拒答
+
+    已知局限（评测发现）：语义相近但答案不存在的问题（如「你们的空调成本是多少」，
+    知识库只有「收费标准」）可能因 cos 偏高漏拒。accept_cos 因此从 0.65 提到 0.68，
+    但该区间仅 0.019 宽，属小样本拟合，题库扩充后需复核。
     """
     cfg = get_settings()
     if not chunks:
