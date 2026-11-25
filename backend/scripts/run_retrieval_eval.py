@@ -159,18 +159,36 @@ async def main() -> None:
         f"{'OK，余量 %.4f' % (k_min_val - cfg.reject_cos) if ok1 else '过高，会误拒该答题'}"
     )
 
-    # [2] accept_cos：必须高于所有应拒题的 max_cos，否则应拒题会被直接放行
+    # [2] accept_cos：双边约束
+    #     下界：必须高于所有应拒题的 max_cos（否则应拒题直接放行）
+    #     上界：必须低于「lead 不足 min_lead 的该答题」的 max_cos（否则它们掉进灰色区间被误拒）
     r_max_cos = max(rejects, key=lambda r: r["verdict"]["max_cos"])
     r_max_val = r_max_cos["verdict"]["max_cos"]
-    ok2 = cfg.accept_cos > r_max_val
-    print(
-        f"\n[2] accept_cos 门槛\n"
-        f"    应拒题 max_cos 最高 = {r_max_val:.4f}"
-        f"（{r_max_cos['case']['id']} {r_max_cos['case']['query']}）\n"
-        f"    accept_cos 须高于它，当前 {cfg.accept_cos} → "
-        f"{'OK，余量 %.4f' % (cfg.accept_cos - r_max_val) if ok2 else '过低，会直接放行应拒题'}"
-        + ("  ⚠ 余量小于 0.02，属小样本拟合" if ok2 and cfg.accept_cos - r_max_val < 0.02 else "")
-    )
+    risky_k = [r for r in knowledge if r["verdict"]["lead"] < cfg.min_lead]
+    if risky_k:
+        k_up = min(risky_k, key=lambda r: r["verdict"]["max_cos"])
+        upper_val = k_up["verdict"]["max_cos"]
+        ok2 = r_max_val < cfg.accept_cos < upper_val
+        print(
+            f"\n[2] accept_cos 门槛（双边）\n"
+            f"    下界 = 应拒题 max_cos 最高 = {r_max_val:.4f}"
+            f"（{r_max_cos['case']['id']} {r_max_cos['case']['query']}）\n"
+            f"    上界 = lead 不足 {cfg.min_lead} 的该答题 max_cos 最低 = {upper_val:.4f}"
+            f"（{k_up['case']['id']} {k_up['case']['query']}）\n"
+            f"    accept_cos 须落在 ({r_max_val:.4f}, {upper_val:.4f})，当前 {cfg.accept_cos} → "
+            + (
+                f"OK，距下界 {cfg.accept_cos - r_max_val:.4f} / 距上界 {upper_val - cfg.accept_cos:.4f}"
+                f"（区间宽仅 {upper_val - r_max_val:.4f}）"
+                if ok2
+                else "超出区间，会直接放行应拒题或误拒该答题"
+            )
+        )
+    else:
+        print(
+            f"\n[2] accept_cos 门槛\n"
+            f"    应拒题 max_cos 最高 = {r_max_val:.4f}，accept_cos 须高于它，当前 {cfg.accept_cos} → "
+            + ("OK" if cfg.accept_cos > r_max_val else "过低")
+        )
 
     # [3] 灰色区间内的 lead：该答题必须有明显领先，应拒题则不能有
     grey_k = [r for r in knowledge if r["verdict"]["max_cos"] < cfg.accept_cos]
