@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.chat import router as chat_router
 from app.api.knowledge import router as knowledge_router
+from app.api.tickets import router as tickets_router
 from app.core.config import get_settings
 from app.db.pool import close_pool
 
@@ -27,3 +28,4 @@ app.add_middleware(
 )
 app.include_router(chat_router)
 app.include_router(knowledge_router)
+app.include_router(tickets_router)
