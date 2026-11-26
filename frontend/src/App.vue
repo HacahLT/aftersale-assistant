@@ -60,6 +60,7 @@ async function send() {
     content: '',
     tools: [],
     citations: [],
+    proposals: [],
   }
   messages.value.push(assistant)
 
@@ -122,6 +123,16 @@ async function send() {
             snippet: data.snippet,
           })
           scrollToBottom()
+        } else if (event === 'ticket_proposal') {
+          // 待确认建单：只渲染确认卡片，真正写库在用户点「确认」后
+          assistant.proposals.push({
+            proposalId: data.proposal_id,
+            ticket: data.ticket || {},
+            status: 'pending',
+            result: null,
+            error: null,
+          })
+          scrollToBottom()
         } else if (event === 'error') {
           assistant.content += `\n[错误] ${data.message || '未知错误'}`
         }
@@ -133,6 +144,44 @@ async function send() {
     sending.value = false
     scrollToBottom()
   }
+}
+
+async function confirmProposal(proposal) {
+  if (proposal.status !== 'pending') return
+  proposal.status = 'confirming'
+  try {
+    const res = await fetch('/api/tickets/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ proposal_id: proposal.proposalId }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      throw new Error(data.detail || `确认失败: ${res.status}`)
+    }
+    proposal.status = 'confirmed'
+    proposal.result = data.ticket
+  } catch (err) {
+    proposal.status = 'failed'
+    proposal.error = err.message || String(err)
+  } finally {
+    scrollToBottom()
+  }
+}
+
+async function cancelProposal(proposal) {
+  if (proposal.status !== 'pending') return
+  proposal.status = 'cancelled'
+  try {
+    await fetch('/api/tickets/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ proposal_id: proposal.proposalId }),
+    })
+  } catch {
+    // 取消失败不影响界面：提案到期后后端会自动清理
+  }
+  scrollToBottom()
 }
 
 function onKeydown(e) {
@@ -147,12 +196,12 @@ function onKeydown(e) {
   <div class="page">
     <header class="header">
       <h1>售后智能助手</h1>
-      <p>知识库问答（带引用）+ 工单查询</p>
+      <p>知识库问答（带引用）+ 工单查询 + 报修建单</p>
     </header>
 
     <main ref="listRef" class="messages">
       <div v-if="!messages.length" class="empty">
-        试试发送：「空调保修多久」或「查一下工单 T-1001」
+        试试发送：「空调保修多久」「查一下工单 T-1001」或「空调不制冷，帮我报修」
       </div>
       <div
         v-for="(msg, idx) in messages"
@@ -186,6 +235,32 @@ function onKeydown(e) {
               <span class="cite-score">{{ (c.score * 100).toFixed(0) }}%</span>
             </div>
             <div class="cite-snippet">{{ c.snippet }}</div>
+          </div>
+        </div>
+        <div v-if="msg.proposals?.length" class="proposals">
+          <div v-for="p in msg.proposals" :key="p.proposalId" class="proposal-card">
+            <div class="proposal-head">
+              <span class="proposal-badge">待确认建单</span>
+              <span class="proposal-id">{{ p.proposalId }}</span>
+            </div>
+            <dl class="proposal-fields">
+              <div><dt>标题</dt><dd>{{ p.ticket.title }}</dd></div>
+              <div><dt>描述</dt><dd>{{ p.ticket.description }}</dd></div>
+              <div><dt>联系电话</dt><dd>{{ p.ticket.contact }}</dd></div>
+              <div><dt>优先级</dt><dd>{{ p.ticket.priority }}</dd></div>
+            </dl>
+            <div v-if="p.status === 'pending'" class="proposal-actions">
+              <button class="btn-confirm" @click="confirmProposal(p)">确认建单</button>
+              <button class="btn-cancel" @click="cancelProposal(p)">取消</button>
+            </div>
+            <div v-else-if="p.status === 'confirming'" class="proposal-note">提交中…</div>
+            <div v-else-if="p.status === 'confirmed'" class="proposal-note ok">
+              已创建工单 <strong>{{ p.result.id }}</strong>（状态：{{ p.result.status }}）
+            </div>
+            <div v-else-if="p.status === 'cancelled'" class="proposal-note">已取消</div>
+            <div v-else-if="p.status === 'failed'" class="proposal-note err">
+              失败：{{ p.error }}
+            </div>
           </div>
         </div>
       </div>
@@ -336,6 +411,103 @@ function onKeydown(e) {
   white-space: pre-wrap;
   word-break: break-word;
   color: #4b5563;
+}
+
+.proposals {
+  margin-top: 8px;
+}
+
+.proposal-card {
+  border: 1px solid #fbbf24;
+  background: #fffbeb;
+  border-radius: 8px;
+  padding: 10px;
+  margin-bottom: 8px;
+  font-size: 0.85rem;
+  white-space: normal;
+}
+
+.proposal-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.proposal-badge {
+  background: #f59e0b;
+  color: #fff;
+  font-size: 0.7rem;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.proposal-id {
+  margin-left: auto;
+  color: #9ca3af;
+  font-size: 0.7rem;
+}
+
+.proposal-fields {
+  margin: 0 0 8px;
+  display: grid;
+  gap: 4px;
+}
+
+.proposal-fields > div {
+  display: flex;
+  gap: 8px;
+}
+
+.proposal-fields dt {
+  color: #92400e;
+  min-width: 64px;
+  flex-shrink: 0;
+}
+
+.proposal-fields dd {
+  margin: 0;
+  flex: 1;
+  word-break: break-word;
+}
+
+.proposal-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.btn-confirm {
+  border: none;
+  border-radius: 6px;
+  background: #16a34a;
+  color: #fff;
+  padding: 5px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.btn-cancel {
+  border: 1px solid #d1d5db;
+  border-radius: 6px;
+  background: #fff;
+  color: #4b5563;
+  padding: 5px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.proposal-note {
+  color: #6b7280;
+  font-size: 0.8rem;
+}
+
+.proposal-note.ok {
+  color: #15803d;
+  font-weight: 600;
+}
+
+.proposal-note.err {
+  color: #b91c1c;
 }
 
 .composer {
