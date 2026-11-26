@@ -2,14 +2,25 @@
 
 企业售后场景作品：知识库问答（RAG，带引用）+ 查/建工单 Agent。
 
-**当前进度：第 2 周完成** —— RAG 知识库问答（分块/向量化/带引用）+ 工单查询，SSE 流式 + 工具过程可视化。
+**当前进度：第 3 周完成** —— RAG 知识库问答（混合检索 + 带引用 + 拒答）+ 工单查询，SSE 流式 + 工具过程可视化。
 
 ## 能做什么（演示）
 
 | 演示 | 输入 | 效果 |
 |---|---|---|
-| 知识库问答 | 「空调保修多久」 | 调 `search_knowledge` 检索 → 流式回答 + `[1][2]` 引用 → 下方「引用来源」卡片（标题/段落/相似度） |
+| 知识库问答 | 「空调保修多久」 | 混合检索（向量 + 关键词）→ 流式回答 + `[1][2]` 引用 → 下方「引用来源」卡片 |
 | 查工单 | 「查一下工单 T-1001」 | 调 `get_ticket` → 返回 mock 状态（处理中 / 张师傅等） |
+| **拒答** | 「你们支持花呗分期吗」 | 判定为知识库未覆盖 → 明确告知 + 建议转人工，**不编造** |
+
+## 评测数据（第 3 周手测集）
+
+| 指标 | 结果 |
+|---|---|
+| 知识类 Top1 命中 | **14/15 = 93.3%** |
+| 应拒题正确拒答 | **10/10 = 100%** |
+| 误拒 | **0** |
+
+跑评测：`.\.venv\Scripts\python.exe backend\scripts\run_retrieval_eval.py`（29 题，只调 embedding，不花对话模型的钱）
 
 ## 准备环境变量
 
@@ -84,28 +95,31 @@ aftersale-assistant/
     app/
       api/            # /api/chat、/api/knowledge（上传/列表）
       core/           # 配置（读 .env）
-      db/             # asyncpg 连接池 + schema.sql
+      db/             # asyncpg 连接池 + schema.sql（含 tsv 列与 GIN 索引）
       models/         # Pydantic 模型
-      services/       # agent、llm、chunking、embeddings、retrieval、ingest
-      tools/          # get_ticket、search_knowledge
+      services/       # agent、llm、chunking、embeddings、tokenize、retrieval、ingest
+      tools/          # get_ticket、search_knowledge（含三段式拒答判定）
     data/
       kb/             # 20 篇 FAQ/手册语料（保修/退换/安装/故障…）
+      eval/           # 手测集 manual_cases.jsonl（29 题）
       tickets.json    # mock 工单（T-1001~T-1005）
-    scripts/          # init_db / ingest_kb / search_kb / verify_week1 等
+    scripts/          # init_db / ingest_kb / search_kb / run_retrieval_eval 等
   frontend/           # Vue3 + Vite 对话页（Markdown 渲染 + 引用卡片）
-  docs/               # plan/ design/ guide/ adr/
+  docs/               # plan/ design/ guide/ adr/ interview/
 ```
 
 ## 自检脚本
 
 | 脚本 | 用途 |
 |---|---|
-| `scripts/init_db.py` | 建表 + `vector` 扩展 + HNSW 索引（幂等） |
-| `scripts/ingest_kb.py` | 批量导入 `data/kb/*.md` 到知识库 |
-| `scripts/search_kb.py "查询"` | 命令行检索 Top-K，验证召回 |
+| `scripts/init_db.py` | 建表 + `vector` 扩展 + HNSW/GIN 索引（幂等） |
+| `scripts/ingest_kb.py` | 批量导入 `data/kb/*.md`（写向量 + jieba 分词后的 tsv） |
+| `scripts/search_kb.py "查询"` | 命令行检索 Top-K，显示相关度/cos/关键词分与拒答判定 |
+| `scripts/run_retrieval_eval.py` | 跑 29 题手测集，输出命中率 + 三段式阈值校准 |
 | `scripts/test_embedding.py` | 验证 embedding Key 与维度（1024） |
 | `scripts/verify_week1.py` | 第 1 周离线验收（mock LLM 跑工具链） |
 
 ## 后续
 
-第 2 周完成，按计划进入「边做边投」：简历写入 RAG + 引用，投第一批练手岗；第 3 周做混合检索（向量 + 关键词）、相似度阈值拒答。详见 [学习与作品计划](docs/plan/学习与作品计划.md)。
+第 3 周完成。按计划进入 **第 4 周**：创建工单（含人工确认）、LangChain 对照版、工具 MCP 化。
+同时按「边做边投」更新简历并投第一批练手岗。详见 [学习与作品计划](docs/plan/学习与作品计划.md)。
