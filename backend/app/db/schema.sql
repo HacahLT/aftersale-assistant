@@ -36,5 +36,24 @@ CREATE INDEX IF NOT EXISTS chunks_embedding_idx
 -- GIN 索引：加速关键词召回
 CREATE INDEX IF NOT EXISTS chunks_tsv_idx ON chunks USING gin (tsv);
 
+-- ========== 工单（第 4 周：从 mock JSON 迁移到 PG）==========
+CREATE TABLE IF NOT EXISTS tickets (
+    id          TEXT PRIMARY KEY,                    -- 工单号，如 T-1001
+    title       TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT '待处理',       -- 待处理/处理中/已完成/已关闭
+    contact     TEXT NOT NULL,
+    description TEXT NOT NULL,
+    priority    TEXT NOT NULL DEFAULT 'medium',      -- low/medium/high
+    assignee    TEXT,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- 新建工单的工单号自增（从 T-1006 起；迁移脚本会把 sequence 对齐到现有最大号）
+CREATE SEQUENCE IF NOT EXISTS ticket_seq START WITH 1006;
+
+CREATE INDEX IF NOT EXISTS tickets_status_idx ON tickets (status);
+CREATE INDEX IF NOT EXISTS tickets_created_idx ON tickets (created_at DESC);
+
 -- 按文档查分块（删除/重建文档时用）
 CREATE INDEX IF NOT EXISTS chunks_doc_id_idx ON chunks (document_id);

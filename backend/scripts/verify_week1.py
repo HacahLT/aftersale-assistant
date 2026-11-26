@@ -92,6 +92,22 @@ class FakeClient:
 
 
 async def main() -> None:
+    # 第 4 周起 get_ticket 改读 PostgreSQL；本脚本定位是「离线验证 Agent 工具循环」，
+    # 所以这里把仓储层替换成 mock，避免依赖数据库与 SSH 隧道。
+    import app.db.tickets_repo as tickets_repo
+
+    sample = {
+        item["id"].upper(): item
+        for item in json.loads(
+            (ROOT / "data" / "tickets.json").read_text(encoding="utf-8")
+        )
+    }
+
+    async def fake_get_ticket(ticket_id: str):
+        return sample.get(ticket_id.strip().upper())
+
+    tickets_repo.get_ticket = fake_get_ticket  # type: ignore[assignment]
+
     client = FakeClient()
     events: list[tuple[str, dict]] = []
     async for raw in stream_chat(

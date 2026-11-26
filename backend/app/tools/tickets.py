@@ -1,11 +1,9 @@
+"""get_ticket 工具：查工单（第 4 周起读 PostgreSQL，不再读 mock JSON）。"""
 from __future__ import annotations
 
-import json
-from functools import lru_cache
-from pathlib import Path
 from typing import Any
 
-from app.core.config import get_settings
+from app.db import tickets_repo
 
 GET_TICKET_TOOL: dict[str, Any] = {
     "type": "function",
@@ -29,19 +27,13 @@ GET_TICKET_TOOL: dict[str, Any] = {
 }
 
 
-@lru_cache
-def _load_tickets() -> dict[str, dict[str, Any]]:
-    path: Path = get_settings().tickets_path
-    with path.open(encoding="utf-8") as f:
-        items = json.load(f)
-    return {item["id"].upper(): item for item in items}
+async def execute_get_ticket(arguments: dict[str, Any]) -> dict[str, Any]:
+    """执行 get_ticket：按工单号查库。"""
+    ticket_id = str(arguments.get("ticket_id", "")).strip()
+    if not ticket_id:
+        return {"found": False, "ticket_id": "", "message": "ticket_id 不能为空"}
 
-
-def get_ticket(ticket_id: str) -> dict[str, Any]:
-    """Lookup a ticket by id from the mock JSON store."""
-    key = ticket_id.strip().upper()
-    tickets = _load_tickets()
-    ticket = tickets.get(key)
+    ticket = await tickets_repo.get_ticket(ticket_id)
     if ticket is None:
         return {
             "found": False,
@@ -49,12 +41,6 @@ def get_ticket(ticket_id: str) -> dict[str, Any]:
             "message": f"未找到工单 {ticket_id}，请确认工单号是否正确。",
         }
     return {"found": True, "ticket": ticket}
-
-
-def execute_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
-    if name == "get_ticket":
-        return get_ticket(str(arguments.get("ticket_id", "")))
-    return {"error": f"未知工具: {name}"}
 
 
 def tool_definitions() -> list[dict[str, Any]]:

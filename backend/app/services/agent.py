@@ -11,7 +11,7 @@ from app.core.config import Settings, get_settings
 from app.models.schemas import ChatMessage
 from app.services.llm import create_llm_client
 from app.tools.knowledge import SEARCH_KNOWLEDGE_TOOL, execute_search_knowledge
-from app.tools.tickets import GET_TICKET_TOOL, execute_tool
+from app.tools.tickets import GET_TICKET_TOOL, execute_get_ticket
 
 SYSTEM_PROMPT = """你是企业售后智能助手。
 - 当用户询问工单进度、状态、处理人等信息时，必须调用 get_ticket 工具查询，不要编造工单数据。
@@ -39,7 +39,7 @@ def _to_openai_messages(messages: list[ChatMessage]) -> list[ChatCompletionMessa
 
 async def _run_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
     if name == "get_ticket":
-        return execute_tool(name, args)
+        return await execute_get_ticket(args)
     if name == "search_knowledge":
         return await execute_search_knowledge(args)
     return {"error": f"未知工具: {name}"}
