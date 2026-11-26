@@ -18,7 +18,7 @@ class Settings(BaseSettings):
     deepseek_base_url: str = "https://api.deepseek.com"
     deepseek_model: str = "deepseek-flash"
     tickets_path: Path = BACKEND_DIR / "data" / "tickets.json"
-    max_tool_rounds: int = 3
+    max_tool_rounds: int = 4  # 带 tools 问模型的最大轮次（建单场景可能需查重+建单两步）
 
     # 数据库（PostgreSQL + pgvector）
     database_url: str = ""  # 例：postgresql://aftersale:密码@服务器IP:5432/aftersale
