@@ -5,21 +5,25 @@
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.db.pool import get_pool
 
 _DATETIME_FIELDS = ("created_at", "updated_at")
+# 业务数据按北京时间（+08:00）；asyncpg 取回的 timestamptz 是 UTC，需转回本地时区
+LOCAL_TZ = timezone(timedelta(hours=8))
 
 
 def _to_dict(row: Any) -> dict[str, Any]:
-    """asyncpg Record → dict，时间字段转 ISO 字符串（便于 JSON 序列化给模型）。"""
+    """asyncpg Record → dict，时间字段转本地时区 ISO 字符串（便于 JSON 序列化给模型）。"""
     data = dict(row)
     for key in _DATETIME_FIELDS:
         value = data.get(key)
         if isinstance(value, datetime):
-            data[key] = value.isoformat()
+            if value.tzinfo is None:
+                value = value.replace(tzinfo=timezone.utc)
+            data[key] = value.astimezone(LOCAL_TZ).isoformat()
     return data
 
 
