@@ -7,3 +7,8 @@ python-dotenv>=1.0.0
 asyncpg>=0.30.0
 python-multipart>=0.0.9
 jieba>=0.42.1
+
+# 第 4 周 LangChain / LangGraph 对照版（仅 demo 脚本使用，主链路不依赖）
+langgraph>=0.2.0
+langchain-core>=0.3.0
+langchain-openai>=0.2.0
