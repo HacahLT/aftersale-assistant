@@ -100,18 +100,20 @@ npm run dev
 aftersale-assistant/
   backend/
     app/
-      api/            # /api/chat、/api/knowledge（上传/列表）
+      api/            # /api/chat、/api/knowledge（上传/列表）、/api/tickets（建单确认）
       core/           # 配置（读 .env）
-      db/             # asyncpg 连接池 + schema.sql（含 tsv 列与 GIN 索引）
+      db/             # asyncpg 连接池、schema.sql（chunks/tickets）、tickets_repo
       models/         # Pydantic 模型
-      services/       # agent、llm、chunking、embeddings、tokenize、retrieval、ingest
-      tools/          # get_ticket、search_knowledge（含三段式拒答判定）
+      services/       # agent、llm、chunking、embeddings、tokenize、retrieval、ingest、ticket_proposals
+      tools/          # get_ticket、create_ticket、search_knowledge（含三段式拒答判定）
     data/
       kb/             # 20 篇 FAQ/手册语料（保修/退换/安装/故障…）
       eval/           # 手测集 manual_cases.jsonl（29 题）
-      tickets.json    # mock 工单（T-1001~T-1005）
-    scripts/          # init_db / ingest_kb / search_kb / run_retrieval_eval 等
-  frontend/           # Vue3 + Vite 对话页（Markdown 渲染 + 引用卡片）
+      tickets.json    # 初始 mock 工单（已迁入 PG；T-1001~T-1005）
+    scripts/          # init_db / ingest_kb / search_kb / run_retrieval_eval
+                      # migrate_tickets / agent_langgraph_demo / mcp_server / mcp_client_demo
+  frontend/           # Vue3 + Vite 对话页（Markdown渲染、引用卡片、建单确认卡片）
+  assets/             # README 演示截图
   docs/               # plan/ design/ guide/ adr/ interview/
 ```
 
@@ -128,6 +130,66 @@ aftersale-assistant/
 | `scripts/mcp_server.py` / `mcp_client_demo.py` | 3 个工具的 MCP Server 与客户端验证 |
 | `scripts/test_embedding.py` | 验证 embedding Key 与维度（1024） |
 | `scripts/verify_week1.py` | 第 1 周离线验收（mock LLM + mock 仓储层跑工具链） |
+
+## 进阶：LangGraph 对照版与 MCP Server
+
+这两项不参与前端对话，是第 4 周的「对照实现」与「工具复用」演示。
+
+### 一、LangGraph 对照版
+
+用手写 Function Calling 和 LangGraph 两种方式实现同一个 Agent，用于对比「工具封装 / 循环控制 / 状态管理」三处差异（见 [第 4 周面试要点](docs/interview/第4周-Agent面试要点.md)）。
+
+```powershell
+cd D:\work\Code\aftersale-assistant
+.\.venv\Scripts\python.exe backend\scripts\agent_langgraph_demo.py "查一下工单 T-1001"
+.\.venv\Scripts\python.exe backend\scripts\agent_langgraph_demo.py "空调保修多久"
+.\.venv\Scripts\python.exe backend\scripts\agent_langgraph_demo.py "空调不制冷，帮我报修，电话 13800001111"
+```
+
+输出是「工具调用 → 工具结果 → 最终回答」，不接 SSE。三个场景的行为与手写版一致。
+
+> 依赖 `langgraph` / `langchain-core` / `langchain-openai`，已包含在 `backend/requirements.txt`。仅此脚本使用，主链路不依赖。
+
+### 二、MCP Server
+
+把 3 个工具（`get_ticket` / `search_knowledge` / `create_ticket`）按 MCP 协议暴露，任何 MCP 客户端都能发现并调用；工具函数复用已有实现，不复制业务逻辑。
+
+**方式 1：项目自带的最小客户端（最简单）**
+
+```powershell
+.\.venv\Scripts\python.exe backend\scripts\mcp_client_demo.py
+```
+
+预期：列出 3 个工具 → 调用 `get_ticket(T-1001)` → 调用 `search_knowledge`，输出 JSON 结果。
+
+**方式 2：官方 MCP Inspector（可视化，需 node）**
+
+```powershell
+npx -y @modelcontextprotocol/inspector .\.venv\Scripts\python.exe backend\scripts\mcp_server.py
+```
+
+浏览器打开后能看到工具列表，直接填参数调用。
+
+**方式 3：Claude Desktop（可选）**
+
+编辑 `%APPDATA%\Claude\claude_desktop_config.json`（路径按你的实际环境替换）：
+
+```json
+{
+  "mcpServers": {
+    "aftersale-assistant": {
+      "command": "D:\\work\\Code\\aftersale-assistant\\.venv\\Scripts\\python.exe",
+      "args": ["D:\\work\\Code\\aftersale-assistant\\backend\\scripts\\mcp_server.py"]
+    }
+  }
+}
+```
+
+重启 Claude Desktop 后，即可在对话中调用这三个工具。
+
+> **两个前提**：
+> 1. `get_ticket` / `search_knowledge` 依赖数据库，运行前需开 SSH 隧道（`ssh -N pg-aftersale`）；
+> 2. `mcp` 依赖锁定在 **1.x**（2.0 起 `FastMCP` 改名 `MCPServer`、模块路径变更，API 不兼容），`requirements.txt` 已写 `mcp>=1.0.0,<2`。
 
 ## 后续
 
