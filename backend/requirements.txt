@@ -14,4 +14,5 @@ langchain-core>=0.3.0
 langchain-openai>=0.2.0
 
 # 第 4 周 MCP：把 3 个工具封装成 MCP Server（仅 scripts/mcp_* 使用）
-mcp>=1.0.0
+# 锁 1.x：2.0 起 FastMCP 改名 MCPServer、API 大改，本项目按 v1 写法
+mcp>=1.0.0,<2
