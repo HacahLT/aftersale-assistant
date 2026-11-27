@@ -2,15 +2,22 @@
 
 企业售后场景作品：知识库问答（RAG，带引用）+ 查/建工单 Agent。
 
-**当前进度：第 3 周完成** —— RAG 知识库问答（混合检索 + 带引用 + 拒答）+ 工单查询，SSE 流式 + 工具过程可视化。
+**当前进度：第 4 周完成** —— 混合检索问答 + 拒答 + 查工单 + 报修建单（人工确认），另有 LangGraph 对照版与 MCP Server。
+
+![演示截图 1：知识库问答与引用来源](assets/image-20261126171405057.png)
+
+![演示截图 2：查工单](assets/image-20261126171446785.png)
+
+![演示截图 3：报修建单确认](assets/image-20261127112633501.png)
 
 ## 能做什么（演示）
 
 | 演示 | 输入 | 效果 |
 |---|---|---|
 | 知识库问答 | 「空调保修多久」 | 混合检索（向量 + 关键词）→ 流式回答 + `[1][2]` 引用 → 下方「引用来源」卡片 |
-| 查工单 | 「查一下工单 T-1001」 | 调 `get_ticket` → 返回 mock 状态（处理中 / 张师傅等） |
+| 查工单 | 「查一下工单 T-1001」 | 调 `get_ticket` → 从 PostgreSQL 读出状态（处理中 / 张师傅等） |
 | **拒答** | 「你们支持花呗分期吗」 | 判定为知识库未覆盖 → 明确告知 + 建议转人工，**不编造** |
+| **报修建单** | 「空调不制冷，帮我报修，电话 13800001111」 | `create_ticket` 只生成**待确认提案** → 卡片确认后才落库生成 `T-1006`（AI 不能擅自建单） |
 
 ## 评测数据（第 3 周手测集）
 
@@ -116,10 +123,13 @@ aftersale-assistant/
 | `scripts/ingest_kb.py` | 批量导入 `data/kb/*.md`（写向量 + jieba 分词后的 tsv） |
 | `scripts/search_kb.py "查询"` | 命令行检索 Top-K，显示相关度/cos/关键词分与拒答判定 |
 | `scripts/run_retrieval_eval.py` | 跑 29 题手测集，输出命中率 + 三段式阈值校准 |
+| `scripts/migrate_tickets.py` | 把 `data/tickets.json` 迁移到 PostgreSQL（幂等，对齐单号序列） |
+| `scripts/agent_langgraph_demo.py "问题"` | LangGraph 对照版 Agent（命令行，不接 SSE） |
+| `scripts/mcp_server.py` / `mcp_client_demo.py` | 3 个工具的 MCP Server 与客户端验证 |
 | `scripts/test_embedding.py` | 验证 embedding Key 与维度（1024） |
-| `scripts/verify_week1.py` | 第 1 周离线验收（mock LLM 跑工具链） |
+| `scripts/verify_week1.py` | 第 1 周离线验收（mock LLM + mock 仓储层跑工具链） |
 
 ## 后续
 
-第 3 周完成。按计划进入 **第 4 周**：创建工单（含人工确认）、LangChain 对照版、工具 MCP 化。
-同时按「边做边投」更新简历并投第一批练手岗。详见 [学习与作品计划](docs/plan/学习与作品计划.md)。
+第 4 周完成。按计划进入 **第 5 周：评测出数字**（黄金集 30–50 题 + 准确率表），然后第 6 周部署上线。
+同时按「边做边投」更新简历并投递。详见 [学习与作品计划](docs/plan/学习与作品计划.md)。
