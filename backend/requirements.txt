@@ -12,3 +12,6 @@ jieba>=0.42.1
 langgraph>=0.2.0
 langchain-core>=0.3.0
 langchain-openai>=0.2.0
+
+# 第 4 周 MCP：把 3 个工具封装成 MCP Server（仅 scripts/mcp_* 使用）
+mcp>=1.0.0
