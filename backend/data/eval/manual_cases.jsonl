@@ -1,18 +1,21 @@
-{"id":"k01","type":"knowledge","query":"空调保修多久","expect_doc":["保修政策"]}
-{"id":"k02","type":"knowledge","query":"主要部件保修几年","expect_doc":["保修政策"]}
-{"id":"k03","type":"knowledge","query":"什么情况不保修","expect_doc":["保修政策"]}
-{"id":"k04","type":"knowledge","query":"7天无理由退货有什么条件","expect_doc":["退换货规则"]}
-{"id":"k05","type":"knowledge","query":"E4 是什么故障","expect_doc":["空调常见故障代码"]}
-{"id":"k06","type":"knowledge","query":"安装要另外收费吗","expect_doc":["安装与调试","收费标准"]}
-{"id":"k07","type":"knowledge","query":"延保服务怎么购买","expect_doc":["延保服务"]}
-{"id":"k08","type":"knowledge","query":"发票怎么开","expect_doc":["发票开具"]}
-{"id":"k09","type":"knowledge","query":"报修后多久上门","expect_doc":["维修时效与上门"]}
-{"id":"k10","type":"knowledge","query":"空调漏水怎么自己处理","expect_doc":["漏水处理"]}
-{"id":"k11","type":"knowledge","query":"保修期内上门要钱吗","expect_doc":["保修政策","收费标准"]}
-{"id":"k12","type":"knowledge","query":"配件坏了去哪买","expect_doc":["配件购买"]}
-{"id":"k13","type":"knowledge","query":"维修师傅几点上门","expect_doc":["维修时效与上门"]}
-{"id":"k14","type":"knowledge","query":"以旧换新有什么条件","expect_doc":["以旧换新"]}
-{"id":"k15","type":"knowledge","query":"客服电话是多少","expect_doc":["保修政策"]}
+{"id":"k01","type":"knowledge","query":"空调保修多久","expect_doc":["保修政策"],"expect_answer_contains":["2 年","两年"]}
+{"id":"k02","type":"knowledge","query":"主要部件保修几年","expect_doc":["保修政策"],"expect_answer_contains":["3 年","三年"]}
+{"id":"k03","type":"knowledge","query":"什么情况不保修","expect_doc":["保修政策"],"expect_answer_contains":["人为损坏","不可抗力"]}
+{"id":"k04","type":"knowledge","query":"7天无理由退货有什么条件","expect_doc":["退换货规则"],"expect_answer_contains":["7 天","未拆封"]}
+{"id":"k05","type":"knowledge","query":"E4 是什么故障","expect_doc":["空调常见故障代码"],"expect_answer_contains":["压力异常","制冷剂"]}
+{"id":"k06","type":"knowledge","query":"安装要另外收费吗","expect_doc":["安装与调试","收费标准"],"expect_answer_contains":["免费","加长连接管","高空作业"]}
+{"id":"k07","type":"knowledge","query":"延保服务怎么购买","expect_doc":["延保服务"],"expect_answer_contains":["保修期内","序列号"]}
+{"id":"k08","type":"knowledge","query":"发票怎么开","expect_doc":["发票开具"],"expect_answer_contains":["电子普通发票","增值税"]}
+{"id":"k09","type":"knowledge","query":"报修后多久上门","expect_doc":["维修时效与上门"],"expect_answer_contains":["24 小时","48 小时"]}
+{"id":"k10","type":"knowledge","query":"空调漏水怎么自己处理","expect_doc":["漏水处理"],"expect_answer_contains":["排水管","滤网"]}
+{"id":"k11","type":"knowledge","query":"保修期内上门要钱吗","expect_doc":["保修政策","收费标准"],"expect_answer_contains":["免","全免"]}
+{"id":"k12","type":"knowledge","query":"配件坏了去哪买","expect_doc":["配件购买"],"expect_answer_contains":["商城","客服"]}
+{"id":"k13","type":"knowledge","query":"维修师傅几点上门","expect_doc":["维修时效与上门"],"expect_answer_contains":["预约","确认"]}
+{"id":"k14","type":"knowledge","query":"以旧换新有什么条件","expect_doc":["以旧换新"],"expect_answer_contains":["不限品牌","上门评估"]}
+{"id":"k15","type":"knowledge","query":"客服电话是多少","expect_doc":["保修政策"],"expect_answer_contains":["400-800-1234"]}
+{"id":"k16","type":"knowledge","query":"遥控器没反应怎么办","expect_doc":["遥控器使用"],"expect_answer_contains":["电池","接收窗"]}
+{"id":"k17","type":"knowledge","query":"上门检测费多少钱","expect_doc":["收费标准"],"expect_answer_contains":["30 元"]}
+{"id":"k18","type":"knowledge","query":"以旧换新能抵多少钱","expect_doc":["以旧换新"],"expect_answer_contains":["评估","抵扣"]}
 {"id":"r01","type":"reject","query":"你们支持花呗分期吗"}
 {"id":"r02","type":"reject","query":"格力的空调比你们好吗"}
 {"id":"r03","type":"reject","query":"帮我推荐一款适合 30 平米的空调"}
@@ -23,7 +26,17 @@
 {"id":"r08","type":"reject","query":"你们的空调能用几年"}
 {"id":"r09","type":"reject","query":"现在有优惠券吗"}
 {"id":"r10","type":"reject","query":"你们的老板是谁"}
-{"id":"t01","type":"ticket","query":"查一下工单 T-1001"}
-{"id":"t02","type":"ticket","query":"T-9999 这个工单什么状态"}
+{"id":"r11","type":"reject","query":"你们的空调用的什么牌子的压缩机"}
+{"id":"r12","type":"reject","query":"能帮我搬家吗"}
+{"id":"t01","type":"ticket","query":"查一下工单 T-1001","expect_answer_contains":["处理中"]}
+{"id":"t02","type":"ticket","query":"T-9999 这个工单什么状态","expect_answer_contains":["未找到","不存在","没有找到"]}
 {"id":"t03","type":"ticket","query":"我的工单还要多久能修好"}
-{"id":"t04","type":"ticket","query":"帮我建一个工单，空调不制冷"}
+{"id":"t04","type":"ticket","query":"帮我查一下 T-1004 的进度","expect_answer_contains":["处理中"]}
+{"id":"t05","type":"ticket","query":"T-1003 现在是什么状态","expect_answer_contains":["已完成"]}
+{"id":"t06","type":"ticket","query":"T-1002 是谁在处理"}
+{"id":"c01","type":"create","query":"空调不制冷，帮我报修，电话 13800001111","expect_tool":"create_ticket"}
+{"id":"c02","type":"create","query":"帮我报修，空调漏水","expect_tool":"ask"}
+{"id":"c03","type":"create","query":"空调有异响，帮我建个工单，电话 13900002222","expect_tool":"create_ticket"}
+{"id":"c04","type":"create","query":"帮我建一个工单","expect_tool":"ask"}
+{"id":"c05","type":"create","query":"空调不制热，尽快安排维修，联系我 13700003333","expect_tool":"create_ticket"}
+{"id":"c06","type":"create","query":"工单 T-1001 修好了吗，没修好帮我重新报个修，电话 13800001111","expect_tool":"get_ticket|create_ticket"}

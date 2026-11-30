@@ -50,7 +50,8 @@ async def main() -> None:
 
     for case in cases:
         ctype = case["type"]
-        if ctype == "ticket":
+        # ticket 走 get_ticket、create 走 create_ticket，都不属于知识库检索
+        if ctype in ("ticket", "create"):
             skipped += 1
             continue
 
