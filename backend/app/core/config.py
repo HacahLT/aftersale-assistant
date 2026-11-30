@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     top_k: int = 5             # 检索返回的片段数
     recall_k: int = 20         # 混合检索每路召回数量（召回后再融合）
     hybrid_kw_bonus: float = 0.15  # 关键词命中的加分上限：最终分 = cos + bonus*kw_norm
+    enable_hybrid: bool = True     # 混合检索总开关：关闭则只走向量路（对比实验用）
 
     # 拒答判定（第 3 周）。全部基于 cos，不含关键词加成：
     # - 关键词加分会把「字面命中但语义无关」的片段抬高，用它判拒答会误放行

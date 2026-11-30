@@ -41,8 +41,23 @@ def expected_docs(case: dict[str, Any]) -> list[str]:
 
 
 async def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser()
+    parser.add_argument(
+        "--no-hybrid",
+        action="store_true",
+        help="关闭关键词路，只跑向量检索（对比实验用）",
+    )
+    args = parser.parse_args()
+
     cases = load_cases()
     cfg = get_settings()
+    if args.no_hybrid:
+        cfg.enable_hybrid = False
+        print("[对比实验] 已关闭关键词检索，仅走向量路\n")
+    else:
+        print("[当前配置] 混合检索：向量路 + 关键词路\n")
 
     knowledge: list[dict[str, Any]] = []
     rejects: list[dict[str, Any]] = []

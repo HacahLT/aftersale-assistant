@@ -92,28 +92,30 @@ async def search(
         n,
     )
 
-    # 关键词路：jieba 不可用或全是停用词时跳过（降级为纯向量检索）
-    tsquery = to_tsquery_string(tokenize(query))
+    # 关键词路：jieba 不可用、全是停用词、或显式关闭混合检索时跳过（降级为纯向量）
+    tsquery = ""
     kw_rows: list[Any] = []
-    if tsquery:
-        kw_rows = await pool.fetch(
-            """
-            SELECT c.id AS chunk_id,
-                   c.document_id,
-                   d.title,
-                   c.seq,
-                   c.content,
-                   1 - (c.embedding <=> $1::vector) AS vec_score,
-                   ts_rank(c.tsv, to_tsquery('simple', $2)) AS kw_rank
-            FROM chunks c
-            JOIN documents d ON d.id = c.document_id
-            WHERE c.tsv @@ to_tsquery('simple', $2)
-            ORDER BY kw_rank DESC
-            LIMIT $3
-            """,
-            vec_s,
-            tsquery,
-            n,
-        )
+    if cfg.enable_hybrid:
+        tsquery = to_tsquery_string(tokenize(query))
+        if tsquery:
+            kw_rows = await pool.fetch(
+                """
+                SELECT c.id AS chunk_id,
+                       c.document_id,
+                       d.title,
+                       c.seq,
+                       c.content,
+                       1 - (c.embedding <=> $1::vector) AS vec_score,
+                       ts_rank(c.tsv, to_tsquery('simple', $2)) AS kw_rank
+                FROM chunks c
+                JOIN documents d ON d.id = c.document_id
+                WHERE c.tsv @@ to_tsquery('simple', $2)
+                ORDER BY kw_rank DESC
+                LIMIT $3
+                """,
+                vec_s,
+                tsquery,
+                n,
+            )
 
     return _hybrid_fuse(vec_rows, kw_rows, limit=k, kw_bonus=cfg.hybrid_kw_bonus)
