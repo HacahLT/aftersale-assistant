@@ -32,7 +32,8 @@ class Settings(BaseSettings):
     chunk_overlap: int = 60    # 相邻块重叠字数
     top_k: int = 5             # 检索返回的片段数
     recall_k: int = 20         # 混合检索每路召回数量（召回后再融合）
-    hybrid_kw_bonus: float = 0.15  # 关键词命中的加分上限：最终分 = cos + bonus*kw_norm
+    hybrid_kw_bonus: float = 0.05  # 关键词命中的加分上限：最终分 = cos + bonus*kw_norm
+    # 注：0.15 → 0.05。A/B 实测发现 0.15 会让「客服」这类泛词命中的低 cos 块反超语义更相关的块
     enable_hybrid: bool = True     # 混合检索总开关：关闭则只走向量路（对比实验用）
 
     # 拒答判定（第 3 周）。全部基于 cos，不含关键词加成：
