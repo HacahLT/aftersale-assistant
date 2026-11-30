@@ -26,6 +26,10 @@ sys.path.insert(0, str(ROOT))
 
 import httpx  # noqa: E402
 
+# 重定向到文件时 Python 会用系统默认编码（中文 Windows 是 GBK），统一改成 UTF-8
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 CASES_PATH = ROOT / "data" / "eval" / "manual_cases.jsonl"
 
 
@@ -180,7 +184,7 @@ async def main() -> None:
                 mark, note = "出错", str(exc)[:80]
 
             results.append({"case": case, "run": run, "mark": mark, "note": note})
-            status = "OK" if mark == "OK" else f"✗ {mark}"
+            status = "OK" if mark == "OK" else f"FAIL:{mark}"
             print(
                 f"[{case['id']:<3} {case['type']:<9}] {case['query'][:28]:<30}"
                 f" {status:<10} {run['elapsed_ms']:>6}ms  工具:{','.join(run['tools']) or '-'}"
