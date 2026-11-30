@@ -128,7 +128,7 @@ async def main() -> None:
     if rejects:
         print(f"应拒 {len(rejects)} 题：正确拒答 {r_ok}，漏拒 {r_miss}")
         print(f"   → 拒答率 {r_ok / len(rejects) * 100:.1f}%")
-    print(f"查工单 {skipped} 题：跳过（走 get_ticket，留给端到端评测）")
+    print(f"查工单 + 建单 {skipped} 题：跳过（分别走 get_ticket / create_ticket，留给端到端评测）")
 
     # ---------------- 阈值校准 ----------------
     # 三段式判据下，cos 维度**不要求**该答题与应拒题完全分开：

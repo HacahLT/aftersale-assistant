@@ -29,8 +29,8 @@
 {"id":"r11","type":"reject","query":"你们的空调用的什么牌子的压缩机"}
 {"id":"r12","type":"reject","query":"能帮我搬家吗"}
 {"id":"t01","type":"ticket","query":"查一下工单 T-1001","expect_answer_contains":["处理中"]}
-{"id":"t02","type":"ticket","query":"T-9999 这个工单什么状态","expect_answer_contains":["未找到","不存在","没有找到"]}
-{"id":"t03","type":"ticket","query":"我的工单还要多久能修好"}
+{"id":"t02","type":"ticket","query":"T-9999 这个工单什么状态","expect_answer_contains":["未找到","不存在","没有找到","暂无","查询不到","没有该","无此"]}
+{"id":"t03","type":"ticket","query":"我的工单还要多久能修好","expect_tool":"ask","expect_answer_contains":["工单号","单号"]}
 {"id":"t04","type":"ticket","query":"帮我查一下 T-1004 的进度","expect_answer_contains":["处理中"]}
 {"id":"t05","type":"ticket","query":"T-1003 现在是什么状态","expect_answer_contains":["已完成"]}
 {"id":"t06","type":"ticket","query":"T-1002 是谁在处理"}

@@ -127,6 +127,15 @@ def judge(case: dict[str, Any], run: dict[str, Any]) -> tuple[str, str]:
         return "漏拒", "检索后仍给出答案"
 
     if ctype == "ticket":
+        expect = str(case.get("expect_tool", "")).split("|")
+        if "ask" in expect:
+            # 没给工单号的场景：正确行为是追问单号，而不是盲目调用 get_ticket
+            if "get_ticket" in tools:
+                return "不该查", f"应追问单号，实际调用 {tools}"
+            kws_ask = case.get("expect_answer_contains") or []
+            if kws_ask and not any(k in answer for k in kws_ask):
+                return "追问不到位", f"未命中 {kws_ask}"
+            return "OK", "追问工单号"
         if "get_ticket" not in tools:
             return "未查", f"工具:{tools}"
         kws = case.get("expect_answer_contains") or []
@@ -212,10 +221,12 @@ async def main() -> None:
 
     fails = [r for r in results if r["mark"] != "OK"]
     if fails:
-        print("\n未通过明细：")
+        print("\n未通过明细（附模型实际回答，便于区分「模型错」还是「判据错」）：")
         for r in fails:
             print(f"  {r['case']['id']} {r['case']['type']:<9} {r['case']['query']}")
             print(f"     → {r['mark']}  {r['note']}")
+            answer = (r["run"].get("answer") or "").strip()
+            print(f"     回答：{answer[:200]}{'…' if len(answer) > 200 else ''}")
 
 
 if __name__ == "__main__":
