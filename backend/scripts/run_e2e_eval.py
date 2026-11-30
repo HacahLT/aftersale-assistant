@@ -32,6 +32,23 @@ if hasattr(sys.stdout, "reconfigure"):
 
 CASES_PATH = ROOT / "data" / "eval" / "manual_cases.jsonl"
 
+# 应拒答类：模型只要明确承认「知识库没有」，即使附带相关参考也算正确
+DISCLAIMER_PHRASES = (
+    "知识库没有",
+    "知识库未",
+    "知识库暂无",
+    "未覆盖",
+    "没有关于",
+    "没有相关",
+    "无法给出准确",
+    "无法准确回答",
+    "无法回答",
+    "暂无相关",
+    "建议咨询人工客服",
+    "建议联系人工客服",
+    "建议转人工",
+)
+
 
 def load_cases() -> list[dict[str, Any]]:
     raw = CASES_PATH.read_text(encoding="utf-8")
@@ -125,10 +142,13 @@ def judge(case: dict[str, Any], run: dict[str, Any]) -> tuple[str, str]:
     if ctype == "reject":
         if run["rejected"]:
             return "OK", ""
+        # 即使检索到并给了参考内容，只要模型明确承认「知识库没有/无法回答」，就算正确拒答
+        if any(p in answer for p in DISCLAIMER_PHRASES):
+            return "OK", "明确声明未覆盖"
         if "search_knowledge" not in tools:
             # 没检索直接拒答，也达到了「不瞎编」的目标
             return "OK", "未检索直接拒答"
-        return "漏拒", "检索后仍给出答案"
+        return "漏拒", "检索后直接作答，未声明未覆盖"
 
     if ctype == "ticket":
         expect = str(case.get("expect_tool", "")).split("|")
