@@ -90,13 +90,34 @@ def main() -> None:
 
     # LLM
     llms = [r for r in records if r.get("event") == "llm.call"]
+    chat_starts = [r for r in records if r.get("event") == "chat.start"]
     if llms:
         ms = [int(r.get("elapsed_ms") or 0) for r in llms]
         tokens = sum(int(r.get("completion_tokens") or 0) for r in llms)
-        prompts = sum(int(r.get("prompt_tokens") or 0) for r in chats)
+        prompts = sum(int(r.get("prompt_tokens") or 0) for r in chat_starts)
         print("\n=== LLM 调用 ===")
         print(f"次数：{len(llms)}    平均耗时 {mean(ms):.0f}ms")
         print(f"输出 token 合计（估算）：{tokens}    输入 token 合计（估算）：{prompts}")
+
+    # 耗时构成：LLM 与工具各占多少（回答「慢在哪」）
+    tools = [r for r in records if r.get("event") == "tool.call"]
+    if chats and llms:
+        chat_total = sum(int(r.get("total_ms") or 0) for r in chats)
+        llm_total = sum(int(r.get("elapsed_ms") or 0) for r in llms)
+        tool_total = sum(int(r.get("elapsed_ms") or 0) for r in tools) if tools else 0
+        if chat_total > 0:
+            print("\n=== 耗时构成 ===")
+            print(
+                f"LLM  {llm_total / 1000:>6.2f}s  占 {llm_total / chat_total * 100:>4.1f}%"
+            )
+            print(
+                f"工具 {tool_total / 1000:>6.2f}s  占 {tool_total / chat_total * 100:>4.1f}%"
+            )
+            other = chat_total - llm_total - tool_total
+            print(
+                f"其他 {other / 1000:>6.2f}s  占 {other / chat_total * 100:>4.1f}%"
+                "（网络、序列化、SSE 推送等）"
+            )
 
     # 工具
     tools = [r for r in records if r.get("event") == "tool.call"]
