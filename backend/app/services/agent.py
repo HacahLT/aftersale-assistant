@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import time
 from collections.abc import AsyncIterator
 from typing import Any
 
@@ -8,6 +9,7 @@ from openai import AsyncOpenAI
 from openai.types.chat import ChatCompletionMessageParam
 
 from app.core.config import Settings, get_settings
+from app.core.observability import estimate_tokens, log_event
 from app.models.schemas import ChatMessage
 from app.services.llm import create_llm_client
 from app.tools.knowledge import SEARCH_KNOWLEDGE_TOOL, execute_search_knowledge
@@ -77,8 +79,22 @@ async def stream_chat(
     history: list[ChatCompletionMessageParam] = _to_openai_messages(messages)
     tools = [GET_TICKET_TOOL, CREATE_TICKET_TOOL, SEARCH_KNOWLEDGE_TOOL]
 
+    started = time.monotonic()
+    rounds = 0
+    citation_count = 0
+    log_event(
+        "chat.start",
+        messages=len(messages),
+        model=cfg.deepseek_model,
+        prompt_tokens=estimate_tokens(
+            "\n".join(str(m.get("content") or "") for m in history)
+        ),
+    )
+
     try:
-        for _ in range(cfg.max_tool_rounds):
+        for round_no in range(1, cfg.max_tool_rounds + 1):
+            rounds = round_no
+            llm_started = time.monotonic()
             stream = await llm.chat.completions.create(
                 model=cfg.deepseek_model,
                 messages=history,
@@ -120,7 +136,26 @@ async def stream_chat(
                             if tc.function.arguments:
                                 slot["function"]["arguments"] += tc.function.arguments
 
+            log_event(
+                "llm.call",
+                round=round_no,
+                elapsed_ms=int((time.monotonic() - llm_started) * 1000),
+                completion_tokens=estimate_tokens("".join(content_parts)),
+                tool_calls=[
+                    tool_calls_acc[i]["function"]["name"]
+                    for i in sorted(tool_calls_acc)
+                ],
+            )
+
             if not tool_calls_acc:
+                log_event(
+                    "chat.end",
+                    status="ok",
+                    rounds=round_no,
+                    citations=citation_count,
+                    total_ms=int((time.monotonic() - started) * 1000),
+                    answer_chars=len("".join(content_parts)),
+                )
                 yield _sse("done", {"ok": True})
                 return
 
@@ -154,10 +189,19 @@ async def stream_chat(
                     "tool_call",
                     {"id": call["id"], "name": name, "arguments": args},
                 )
+                tool_started = time.monotonic()
                 result = await _run_tool(name, args)
+                log_event(
+                    "tool.call",
+                    tool=name,
+                    elapsed_ms=int((time.monotonic() - tool_started) * 1000),
+                    ok=not result.get("error"),
+                    found=result.get("found"),
+                )
 
                 if name == "search_knowledge" and result.get("found"):
                     for r in result["results"]:
+                        citation_count += 1
                         yield _sse(
                             "citation",
                             {
@@ -214,17 +258,41 @@ async def stream_chat(
                 )
 
         # Final pass without tools if we exhausted rounds mid-tooling
+        llm_started = time.monotonic()
         stream = await llm.chat.completions.create(
             model=cfg.deepseek_model,
             messages=history,
             stream=True,
         )
+        final_parts: list[str] = []
         async for chunk in stream:
             if not chunk.choices:
                 continue
             delta = chunk.choices[0].delta
             if delta.content:
+                final_parts.append(delta.content)
                 yield _sse("token", {"content": delta.content})
+        log_event(
+            "llm.call",
+            round=rounds + 1,
+            elapsed_ms=int((time.monotonic() - llm_started) * 1000),
+            completion_tokens=estimate_tokens("".join(final_parts)),
+            tool_calls=[],
+            forced_final=True,
+        )
+        log_event(
+            "chat.end",
+            status="ok_forced_final",
+            rounds=rounds,
+            citations=citation_count,
+            total_ms=int((time.monotonic() - started) * 1000),
+        )
         yield _sse("done", {"ok": True})
     except Exception as exc:  # noqa: BLE001 - surface to SSE client
+        log_event(
+            "chat.error",
+            error=str(exc)[:200],
+            rounds=rounds,
+            total_ms=int((time.monotonic() - started) * 1000),
+        )
         yield _sse("error", {"message": str(exc)})
