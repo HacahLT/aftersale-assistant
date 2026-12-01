@@ -2,7 +2,7 @@
 
 企业售后场景作品：知识库问答（RAG，带引用）+ 查/建工单 Agent。
 
-**当前进度：第 5 周完成** —— 混合检索问答 + 拒答 + 查工单 + 报修建单（人工确认），另有 LangGraph 对照版与 MCP Server；42 题端到端评测通过率 100%。
+**当前进度：第 6 周完成（代码）** —— 混合检索问答 + 拒答 + 查工单 + 报修建单（人工确认）+ LangGraph 对照 + MCP Server；42 题端到端评测通过率 100%；Docker Compose 部署 + `request_id` 可观测。
 
 ![演示截图 1：知识库问答与引用来源](assets/image-20261126171405057.png)
 
@@ -114,25 +114,80 @@ npm run dev
 
 浏览器打开 Vite 提示的地址（默认 `http://127.0.0.1:5173`）。`/api` 已代理到后端 `8000`。
 
+## Docker 部署（演示站）
+
+生产/演示用 Compose 只编排 `api` + `web` 两个容器；**数据库用你现有的 pgvector 容器**，通过 docker 网络直连（`aftersale-db:5432`），不走宿主机端口映射——所以 db 的 `127.0.0.1:5432` 绑定不变，本地开发的 SSH 隧道照旧可用。
+
+前置：服务器已装 Docker，且已有 pgvector 容器（见 [数据库部署与 SSH 隧道手册](docs/guide/数据库部署与SSH隧道手册.md)）。
+
+```bash
+# 1. 拿代码
+cd /opt && git clone https://github.com/HacahLT/aftersale-assistant.git
+cd aftersale-assistant
+
+# 2. 部署变量（DATABASE_URL 必须用容器名 aftersale-db，不是 127.0.0.1）
+cp .env.deploy.example .env.deploy && vi .env.deploy
+
+# 3. 演示访问密码（Basic Auth）
+sudo apt install -y apache2-utils
+htpasswd -c deploy/.htpasswd demo
+
+# 4. 一键部署（建网络 → 接入 db → 构建 → 启动 → 等健康）
+bash scripts/deploy.sh
+```
+
+访问 `http://<服务器IP>/`，用 Basic Auth 账号进入。
+
+**为什么加 Basic Auth + 限流**：公网暴露意味着任何人都能调你的模型 API。此外建议把模型账户余额设上限——最根本的止损不依赖代码。
+
+完整步骤、排障表与运维命令见 [部署与运维手册](docs/guide/部署与运维手册.md)。
+
+## 可观测性（第 6 周）
+
+每条请求有唯一 `request_id`，贯穿全链路并写 JSON Lines 日志到 `logs/app.jsonl`：
+
+```powershell
+.\.venv\Scripts\python.exe backend\scripts\log_stats.py
+```
+
+输出示例：
+
+```
+=== 对话耗时 ===
+平均 2.86s  P50 2.73s  P95 5.80s
+=== 耗时构成 ===
+LLM   40.34s  占 78.3%
+工具  11.05s  占 21.5%
+其他   0.10s  占  0.2%
+```
+
+**能回答**：这次为什么慢（慢在模型还是检索）、哪个工具被调最多、有没有失败。
+
+容器内部看统计：`docker compose exec api python scripts/log_stats.py`
+
 ## 项目结构
 
 ```text
 aftersale-assistant/
   backend/
     app/
-      api/            # /api/chat、/api/knowledge（上传/列表）、/api/tickets（建单确认）
-      core/           # 配置（读 .env）
-      db/             # asyncpg 连接池、schema.sql（chunks/tickets）、tickets_repo
+      api/            # /api/chat、/api/knowledge、/api/tickets
+      core/           # 配置、可观测性（request_id + JSON 日志）
+      db/             # 连接池、schema.sql、tickets_repo
       models/         # Pydantic 模型
       services/       # agent、llm、chunking、embeddings、tokenize、retrieval、ingest、ticket_proposals
-      tools/          # get_ticket、create_ticket、search_knowledge（含三段式拒答判定）
-    data/
-      kb/             # 20 篇 FAQ/手册语料（保修/退换/安装/故障…）
-      eval/           # 手测集 manual_cases.jsonl（29 题）
-      tickets.json    # 初始 mock 工单（已迁入 PG；T-1001~T-1005）
-    scripts/          # init_db / ingest_kb / search_kb / run_retrieval_eval
-                      # migrate_tickets / agent_langgraph_demo / mcp_server / mcp_client_demo
-  frontend/           # Vue3 + Vite 对话页（Markdown渲染、引用卡片、建单确认卡片）
+      tools/          # get_ticket、create_ticket、search_knowledge
+    data/             # kb 语料、eval 手测集、tickets.json
+    scripts/          # init_db / ingest_kb / search_kb / 评测 / 迁移 / log_stats / mcp / langgraph
+    Dockerfile        # 运行时镜像（只装 requirements.txt）
+    requirements.txt  # 运行时依赖
+    requirements-dev.txt  # 脚本依赖（langgraph / mcp）
+  frontend/
+    Dockerfile        # 多阶段：node build → nginx
+    nginx.conf        # 静态 + /api 反代 + Basic Auth + 限流
+  docker-compose.yml  # api + web（db 独立，走 external 网络）
+  deploy/             # .htpasswd（访问密码，忽略提交）
+  scripts/deploy.sh   # 服务器一键部署
   assets/             # README 演示截图
   docs/               # plan/ design/ guide/ adr/ interview/
 ```
@@ -144,10 +199,13 @@ aftersale-assistant/
 | `scripts/init_db.py` | 建表 + `vector` 扩展 + HNSW/GIN 索引（幂等） |
 | `scripts/ingest_kb.py` | 批量导入 `data/kb/*.md`（写向量 + jieba 分词后的 tsv） |
 | `scripts/search_kb.py "查询"` | 命令行检索 Top-K，显示相关度/cos/关键词分与拒答判定 |
-| `scripts/run_retrieval_eval.py` | 跑 29 题手测集，输出命中率 + 三段式阈值校准 |
+| `scripts/run_retrieval_eval.py` | 跑 30 题检索评测，输出命中率 + 三段式阈值校准（`--no-hybrid` 做 A/B） |
+| `scripts/run_e2e_eval.py` | 跑 42 题端到端评测（调 `/api/chat`，判工具 + 答案 + 耗时） |
 | `scripts/migrate_tickets.py` | 把 `data/tickets.json` 迁移到 PostgreSQL（幂等，对齐单号序列） |
 | `scripts/agent_langgraph_demo.py "问题"` | LangGraph 对照版 Agent（命令行，不接 SSE） |
 | `scripts/mcp_server.py` / `mcp_client_demo.py` | 3 个工具的 MCP Server 与客户端验证 |
+| `scripts/log_stats.py` | 从 `logs/app.jsonl` 汇总请求数、耗时构成、工具调用、token |
+| `scripts/deploy.sh` | 服务器一键部署（建网络 + 接入 db + 构建 + 启动） |
 | `scripts/test_embedding.py` | 验证 embedding Key 与维度（1024） |
 | `scripts/verify_week1.py` | 第 1 周离线验收（mock LLM + mock 仓储层跑工具链） |
 
