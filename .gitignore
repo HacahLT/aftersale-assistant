@@ -27,3 +27,7 @@ docs/jilu.md
 
 # 运行日志（可观测性输出）
 logs/
+
+# 部署密钥与访问密码
+.env.deploy
+deploy/.htpasswd

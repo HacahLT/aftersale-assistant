@@ -1,3 +1,4 @@
+# 运行时依赖（生产镜像只装这些）
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 openai>=1.55.0
@@ -7,12 +8,3 @@ python-dotenv>=1.0.0
 asyncpg>=0.30.0
 python-multipart>=0.0.9
 jieba>=0.42.1
-
-# 第 4 周 LangChain / LangGraph 对照版（仅 demo 脚本使用，主链路不依赖）
-langgraph>=0.2.0
-langchain-core>=0.3.0
-langchain-openai>=0.2.0
-
-# 第 4 周 MCP：把 3 个工具封装成 MCP Server（仅 scripts/mcp_* 使用）
-# 锁 1.x：2.0 起 FastMCP 改名 MCPServer、API 大改，本项目按 v1 写法
-mcp>=1.0.0,<2

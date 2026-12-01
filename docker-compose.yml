@@ -1,0 +1,57 @@
+# 售后智能助手 —— 部署编排（api + web）
+#
+# 数据库不在此 compose 中：现有的 pgvector 容器（aftersale-db）独立运行。
+# api 通过 docker 网桥直连 `aftersale-db:5432`，不走宿主机端口映射，
+# 因此 db 的 127.0.0.1:5432 绑定保持不变 —— 本地开发仍可走 SSH 隧道。
+#
+# 前置（部署脚本会自动做）：
+#   docker network create aftersale-net
+#   docker network connect aftersale-net aftersale-db
+#
+# 启动：docker compose up -d --build
+
+name: aftersale
+
+services:
+  api:
+    build:
+      context: ./backend
+    image: aftersale-api:latest
+    # 部署专用变量：DATABASE_URL 必须指向容器名 aftersale-db:5432
+    env_file: .env.deploy
+    expose:
+      - "8000"
+    networks:
+      - aftersale-net
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  web:
+    build:
+      context: ./frontend
+    image: aftersale-web:latest
+    ports:
+      - "80:80"
+    volumes:
+      - ./deploy/.htpasswd:/etc/nginx/.htpasswd:ro
+    networks:
+      - aftersale-net
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
+networks:
+  aftersale-net:
+    external: true
