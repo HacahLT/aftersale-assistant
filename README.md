@@ -214,23 +214,32 @@ aftersale-assistant/
 | `scripts/deploy.sh` | 服务器一键部署（建网络 + 接入 db + 构建 + 启动） |
 | `scripts/test_embedding.py` | 验证 embedding Key 与维度（1024） |
 | `scripts/verify_week1.py` | 第 1 周离线验收（mock LLM + mock 仓储层跑工具链） |
-| `scripts/log_stats.py` | 从 `logs/app.jsonl` 汇总请求量、耗时构成（LLM/工具占比）、工具调用次数 |
-| `scripts/deploy.sh` | 服务器一键部署（建网络 → 接入 db → 构建 → 等健康） |
 
-## 部署
+## 架构
 
-线上形态：`web`（Nginx，端口 80）+ `api`（FastAPI，仅内网 8000）+ 独立的 `aftersale-db`（pgvector）。
-api 通过 docker 网桥用容器名连库，**数据库端口绑定不变**，本地开发仍可走 SSH 隧道。
-
-```bash
-# 服务器首次部署（详见手册）
-git clone https://github.com/HacahLT/aftersale-assistant.git && cd aftersale-assistant
-cp .env.deploy.example .env.deploy && vi .env.deploy
-htpasswd -c deploy/.htpasswd demo
-bash scripts/deploy.sh
+```mermaid
+flowchart LR
+    U["用户 / 面试官"] --> W["web<br/>Nginx：Basic Auth · 限流 · SSE 不缓冲"]
+    W --> A["api<br/>FastAPI：手写 Agent 循环 · SSE · 可观测"]
+    A <--> M["DeepSeek deepseek-flash"]
+    A <--> E["硅基流动 bge-m3（1024 维）"]
+    A <--> D[("PostgreSQL + pgvector<br/>chunks 41 · tickets 表")]
+    A -. "建单只生成提案，不落库" .-> P["待确认卡片（内存 TTL 10 分钟）"]
+    P -. "用户点确认 → /api/tickets/confirm" .-> D
 ```
 
-完整步骤、日常发布命令、运维与故障排查见 [部署与运维手册](docs/guide/部署与运维手册.md)。
+**一句话说明**：一条链路三次调用——模型决定调不调工具 → 工具查库（检索/查单/提案）→ 模型依据结果生成回答；写操作（建单）被「提案 + 人工确认」拦在落库之前。
+
+### 关键取舍
+
+| 设计 | 原因 |
+|---|---|
+| 工单和向量放同一个 PostgreSQL | 同事务、同 SQL 做混合检索，少一套组件的部署/备份/一致性维护 |
+| Agent 循环手写，不用框架 | 能讲清每一步：tool_calls 分片拼接、结果回填、轮次上限 |
+| 建单两阶段确认 | AI 只「提议」，人保留「确认权」；提案取出即删，物理上不可能重复建单 |
+| 拒答用 cos + 首名领先度 | 该答/应拒题在 cos 上间隙为负，单靠固定阈值分不开 |
+| 自建 request_id + JSON 日志 | 单人项目上 Langfuse 是多余运维；日志格式标准，将来可平滑接入 |
+
 
 ## 进阶：LangGraph 对照版与 MCP Server
 
