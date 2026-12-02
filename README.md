@@ -2,7 +2,13 @@
 
 企业售后场景作品：知识库问答（RAG，带引用）+ 查/建工单 Agent。
 
-**当前进度：第 6 周完成（代码）** —— 混合检索问答 + 拒答 + 查工单 + 报修建单（人工确认）+ LangGraph 对照 + MCP Server；42 题端到端评测通过率 100%；Docker Compose 部署 + `request_id` 可观测。
+**当前进度：第 6 周完成** —— 混合检索问答 + 拒答 + 查工单 + 报修建单（人工确认）+ LangGraph 对照 + MCP Server；42 题端到端评测通过率 100%；Docker Compose 部署上线，含 `request_id` 可观测与日志统计。
+
+## 在线演示
+
+**<http://8.148.236.237/>** —— 需要 Basic Auth，账号密码单独提供。
+
+> 整站开启访问认证与限流（每 IP 30 次/分钟），避免被扫描器滥用模型额度。
 
 ![演示截图 1：知识库问答与引用来源](assets/image-20261126171405057.png)
 
@@ -208,6 +214,23 @@ aftersale-assistant/
 | `scripts/deploy.sh` | 服务器一键部署（建网络 + 接入 db + 构建 + 启动） |
 | `scripts/test_embedding.py` | 验证 embedding Key 与维度（1024） |
 | `scripts/verify_week1.py` | 第 1 周离线验收（mock LLM + mock 仓储层跑工具链） |
+| `scripts/log_stats.py` | 从 `logs/app.jsonl` 汇总请求量、耗时构成（LLM/工具占比）、工具调用次数 |
+| `scripts/deploy.sh` | 服务器一键部署（建网络 → 接入 db → 构建 → 等健康） |
+
+## 部署
+
+线上形态：`web`（Nginx，端口 80）+ `api`（FastAPI，仅内网 8000）+ 独立的 `aftersale-db`（pgvector）。
+api 通过 docker 网桥用容器名连库，**数据库端口绑定不变**，本地开发仍可走 SSH 隧道。
+
+```bash
+# 服务器首次部署（详见手册）
+git clone https://github.com/HacahLT/aftersale-assistant.git && cd aftersale-assistant
+cp .env.deploy.example .env.deploy && vi .env.deploy
+htpasswd -c deploy/.htpasswd demo
+bash scripts/deploy.sh
+```
+
+完整步骤、日常发布命令、运维与故障排查见 [部署与运维手册](docs/guide/部署与运维手册.md)。
 
 ## 进阶：LangGraph 对照版与 MCP Server
 
