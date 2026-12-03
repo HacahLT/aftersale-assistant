@@ -1,5 +1,5 @@
 <script setup>
-import { nextTick, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { marked } from 'marked'
 import DOMPurify from 'dompurify'
 
@@ -7,6 +7,90 @@ const input = ref('查一下工单 T-1001')
 const sending = ref(false)
 const messages = ref([])
 const listRef = ref(null)
+
+// ---------------- 演示访问控制（第 6 周）----------------
+const token = ref(localStorage.getItem('demo_token') || '')
+const authed = computed(() => !!token.value)
+const loginPassword = ref('')
+const loginError = ref('')
+const loggingIn = ref(false)
+const quota = ref(null)
+// 首屏不拦：页面始终可看，点功能时才弹登录框
+const showLogin = ref(false)
+let afterLogin = null
+
+function authHeaders(extra = {}) {
+  return token.value ? { ...extra, Authorization: `Bearer ${token.value}` } : extra
+}
+
+function clearToken(message = '') {
+  token.value = ''
+  localStorage.removeItem('demo_token')
+  if (message) loginError.value = message
+}
+
+/** 需要登录才能继续的动作：没 token 就弹框，登录成功后自动接着做。 */
+function requireLogin(action) {
+  if (token.value) {
+    action()
+    return
+  }
+  afterLogin = action
+  loginError.value = ''
+  showLogin.value = true
+}
+
+async function login() {
+  const pwd = loginPassword.value.trim()
+  if (!pwd || loggingIn.value) return
+  loggingIn.value = true
+  loginError.value = ''
+  try {
+    const res = await fetch('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ password: pwd }),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.detail || `登录失败: ${res.status}`)
+    token.value = data.token
+    localStorage.setItem('demo_token', data.token)
+    quota.value = { client: data.client_left, global: data.global_left }
+    loginPassword.value = ''
+    showLogin.value = false
+    const next = afterLogin
+    afterLogin = null
+    if (next) next()
+  } catch (err) {
+    loginError.value = err.message || String(err)
+  } finally {
+    loggingIn.value = false
+  }
+}
+
+function closeLogin() {
+  showLogin.value = false
+  afterLogin = null
+  loginError.value = ''
+}
+
+async function refreshQuota() {
+  try {
+    const res = await fetch('/api/auth/status', { headers: authHeaders() })
+    if (res.status === 401) {
+      clearToken('登录已过期，请重新输入演示密码')
+      return
+    }
+    const data = await res.json()
+    quota.value = { client: data.client_left, global: data.global_left }
+  } catch {
+    // 查询额度失败不影响使用
+  }
+}
+
+onMounted(() => {
+  if (token.value) refreshQuota()
+})
 
 function scrollToBottom() {
   nextTick(() => {
@@ -46,10 +130,14 @@ function renderContent(text) {
   return safe.replace(/\[(\d+)\]/g, '<span class="cite-ref">[$1]</span>')
 }
 
-async function send() {
+function send() {
   const text = input.value.trim()
   if (!text || sending.value) return
+  // 页面不拦，点「发送」时才要求登录
+  requireLogin(() => doSend(text))
+}
 
+async function doSend(text) {
   messages.value.push({ role: 'user', content: text })
   input.value = ''
   sending.value = true
@@ -73,9 +161,19 @@ async function send() {
   try {
     const res = await fetch('/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ messages: history }),
     })
+    if (res.status === 401) {
+      clearToken('登录已过期，请重新登录后再发送')
+      showLogin.value = true
+      afterLogin = null
+      throw new Error('未登录，请重新登录后再试')
+    }
+    if (res.status === 429) {
+      const data = await res.json().catch(() => ({}))
+      throw new Error(data.detail || '今日演示额度已用完')
+    }
     if (!res.ok || !res.body) {
       throw new Error(`请求失败: ${res.status}`)
     }
@@ -152,9 +250,15 @@ async function confirmProposal(proposal) {
   try {
     const res = await fetch('/api/tickets/confirm', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ proposal_id: proposal.proposalId }),
     })
+    if (res.status === 401) {
+      clearToken('登录已过期，请重新登录后再发送')
+      showLogin.value = true
+      afterLogin = null
+      throw new Error('未登录，请重新登录后再试')
+    }
     const data = await res.json().catch(() => ({}))
     if (!res.ok) {
       throw new Error(data.detail || `确认失败: ${res.status}`)
@@ -175,7 +279,7 @@ async function cancelProposal(proposal) {
   try {
     await fetch('/api/tickets/cancel', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ proposal_id: proposal.proposalId }),
     })
   } catch {
@@ -193,10 +297,18 @@ function onKeydown(e) {
 </script>
 
 <template>
+  <!-- 首屏不拦：页面先给人看，点功能时才弹登录框 -->
   <div class="page">
     <header class="header">
       <h1>售后智能助手</h1>
-      <p>知识库问答（带引用）+ 工单查询 + 报修建单</p>
+      <p>
+        知识库问答（带引用）+ 工单查询 + 报修建单
+        <span v-if="quota" class="quota" :class="{ low: quota.client <= 5 }">
+          · 今日剩余 {{ quota.client }} 次
+        </span>
+        <span v-else-if="!authed" class="quota">· 演示模式，点发送需输入访问密码</span>
+        <button v-if="authed" class="logout" @click="clearToken()">退出</button>
+      </p>
     </header>
 
     <main ref="listRef" class="messages">
@@ -279,9 +391,127 @@ function onKeydown(e) {
       </button>
     </footer>
   </div>
+
+  <!-- 登录弹层：只在需要调用功能时出现 -->
+  <div v-if="showLogin" class="gate" @click.self="closeLogin">
+    <div class="gate-card">
+      <h1>请输入演示密码</h1>
+      <p class="gate-tip">
+        本站公开演示，涉及模型调用的功能需要访问密码。<br />请联系项目作者获取。
+      </p>
+      <input
+        v-model="loginPassword"
+        type="password"
+        placeholder="演示密码"
+        autofocus
+        @keydown.enter="login"
+      />
+      <button :disabled="!loginPassword.trim() || loggingIn" @click="login">
+        {{ loggingIn ? '验证中…' : '确认' }}
+      </button>
+      <button class="ghost" @click="closeLogin">取消</button>
+      <p v-if="loginError" class="gate-error">{{ loginError }}</p>
+    </div>
+  </div>
 </template>
 
 <style scoped>
+.gate {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(17, 24, 39, 0.45);
+  padding: 24px;
+  box-sizing: border-box;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #1f2937;
+  z-index: 50;
+}
+
+.logout {
+  margin-left: 8px;
+  border: none;
+  background: none;
+  color: #6b7280;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  padding: 0;
+}
+
+.gate-card {
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  padding: 32px 28px;
+  width: 100%;
+  max-width: 380px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+  text-align: center;
+}
+
+.gate-card h1 {
+  margin: 0 0 8px;
+  font-size: 1.3rem;
+}
+
+.gate-tip {
+  color: #6b7280;
+  font-size: 0.85rem;
+  margin: 0 0 16px;
+  line-height: 1.6;
+}
+
+.gate-card input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 10px 12px;
+  border: 1px solid #d1d5db;
+  border-radius: 10px;
+  font: inherit;
+  margin-bottom: 10px;
+}
+
+.gate-card button {
+  width: 100%;
+  padding: 10px;
+  border: none;
+  border-radius: 10px;
+  background: #2563eb;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
+}
+
+.gate-card button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.gate-card button.ghost {
+  background: #fff;
+  color: #6b7280;
+  border: 1px solid #d1d5db;
+  margin-top: 8px;
+}
+
+.gate-error {
+  color: #b91c1c;
+  font-size: 0.85rem;
+  margin: 12px 0 0;
+}
+
+.quota {
+  color: #6b7280;
+}
+
+.quota.low {
+  color: #b45309;
+  font-weight: 600;
+}
+
 .page {
   max-width: 860px;
   margin: 0 auto;

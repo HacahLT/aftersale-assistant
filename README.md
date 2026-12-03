@@ -6,9 +6,9 @@
 
 ## 在线演示
 
-**<http://8.148.236.237/>** —— 需要 Basic Auth，账号密码单独提供。
+**<http://8.148.236.237/>** —— 页面可直接打开；点功能时输入演示密码（单独提供）。
 
-> 整站开启访问认证与限流（每 IP 30 次/分钟），避免被扫描器滥用模型额度。
+> 三道闸防滥用：Nginx 限流（30 次/分/IP）→ 登录换 token → 每日额度（单 IP 50 次、全站 300 次）。
 
 ![演示截图 1：知识库问答与引用来源](assets/image-20261126171405057.png)
 
@@ -133,18 +133,29 @@ cd aftersale-assistant
 
 # 2. 部署变量（DATABASE_URL 必须用容器名 aftersale-db，不是 127.0.0.1）
 cp .env.deploy.example .env.deploy && vi .env.deploy
+#    DEMO_PASSWORD=演示密码        ← 页面点功能时要求输入；留空等于关闭鉴权
+#    DAILY_CHAT_QUOTA=50           ← 单 IP 每天对话次数
+#    GLOBAL_DAILY_QUOTA=300        ← 全站每天对话次数
 
-# 3. 演示访问密码（Basic Auth）
-sudo apt install -y apache2-utils
-htpasswd -c deploy/.htpasswd demo
-
-# 4. 一键部署（建网络 → 接入 db → 构建 → 启动 → 等健康）
+# 3. 一键部署（建网络 → 接入 db → 构建 → 启动 → 等健康）
 bash scripts/deploy.sh
 ```
 
-访问 `http://<服务器IP>/`，用 Basic Auth 账号进入。
+访问 `http://<服务器IP>/`。**首屏不拦**（面试官能直接看到界面和架构说明），点「发送」/「查询工单」时才弹登录框要演示密码。
 
-**为什么加 Basic Auth + 限流**：公网暴露意味着任何人都能调你的模型 API。此外建议把模型账户余额设上限——最根本的止损不依赖代码。
+### 访问控制：不让人把我的额度烧完
+
+三道闸，按从外到内的顺序：
+
+| 层 | 手段 | 作用 |
+|---|---|---|
+| Nginx | `limit_req 30r/m`（按 IP） | 挡脚本刷接口，也挡扫描器 |
+| API | 登录换 token，`/api/chat` 需 `Authorization` | 首屏可见，功能要密码 |
+| API | 额度：单 IP **50 次/天**、全站 **300 次/天** | 直接卡住大模型调用次数 |
+
+关键设计：**额度按客户端 IP 记，不按 token 记**。否则重新登录换一个新 token 就能重置额度，等于没有限制。日志里 `401` 只是没登录，`429` 才是真的把额度用完了。
+
+额外建议：把模型账户余额也设上限——最根本的止损不依赖代码。
 
 完整步骤、排障表与运维命令见 [部署与运维手册](docs/guide/部署与运维手册.md)。
 
@@ -152,7 +163,6 @@ bash scripts/deploy.sh
 
 ![容器状态：api / web 运行中，api 健康检查通过](assets/image-20261203115003378.png)
 
-## 可观测性（第 6 周）
 ## 可观测性（第 6 周）
 
 每条请求有唯一 `request_id`，贯穿全链路并写 JSON Lines 日志到 `logs/app.jsonl`：
@@ -199,9 +209,8 @@ aftersale-assistant/
     requirements-dev.txt  # 脚本依赖（langgraph / mcp）
   frontend/
     Dockerfile        # 多阶段：node build → nginx
-    nginx.conf        # 静态 + /api 反代 + Basic Auth + 限流
+    nginx.conf        # 静态 + /api 反代 + 限流 + SSE 不缓冲
   docker-compose.yml  # api + web（db 独立，走 external 网络）
-  deploy/             # .htpasswd（访问密码，忽略提交）
   scripts/deploy.sh   # 服务器一键部署
   assets/             # README 演示截图
   docs/               # plan/ design/ guide/ adr/ interview/
@@ -228,8 +237,8 @@ aftersale-assistant/
 
 ```mermaid
 flowchart LR
-    U["用户 / 面试官"] --> W["web<br/>Nginx：Basic Auth · 限流 · SSE 不缓冲"]
-    W --> A["api<br/>FastAPI：手写 Agent 循环 · SSE · 可观测"]
+    U["用户 / 面试官"] --> W["web<br/>Nginx：限流 · SSE 不缓冲"]
+    W --> A["api<br/>FastAPI：登录鉴权 · 每日额度 · 手写 Agent 循环 · SSE · 可观测"]
     A <--> M["DeepSeek deepseek-flash"]
     A <--> E["硅基流动 bge-m3（1024 维）"]
     A <--> D[("PostgreSQL + pgvector<br/>chunks 41 · tickets 表")]

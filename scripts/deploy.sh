@@ -4,7 +4,7 @@
 #   bash scripts/deploy.sh
 #
 # 做四件事：
-#   1. 检查 .env.deploy 与 Basic Auth 密码文件
+#   1. 检查 .env.deploy（含 DEMO_PASSWORD、每日额度）
 #   2. 创建 docker 网络并接入现有数据库容器（热操作，不重启 db）
 #   3. 构建并启动 api + web
 #   4. 等待 api 健康并打印访问地址
@@ -18,13 +18,16 @@ if [ ! -f .env.deploy ]; then
   echo "    cp .env.deploy.example .env.deploy && vi .env.deploy"
   exit 1
 fi
-if [ ! -f deploy/.htpasswd ]; then
-  echo "  缺少 deploy/.htpasswd（访问密码文件），生成："
-  echo "    sudo apt install -y apache2-utils"
-  echo "    htpasswd -c deploy/.htpasswd demo"
-  echo "  （会提示输入密码，演示用记下来发给面试官）"
+# DEMO_PASSWORD 为空等于关闭鉴权，公网上不允许
+DEMO_PASSWORD=$(grep -E '^DEMO_PASSWORD=' .env.deploy | tail -n1 | cut -d= -f2- | tr -d '\r')
+if [ -z "${DEMO_PASSWORD}" ]; then
+  echo "  .env.deploy 里 DEMO_PASSWORD 为空 —— 这会让任何人都能直接调用大模型。"
+  echo "  请设置一个演示密码："
+  echo "    echo 'DEMO_PASSWORD=$(openssl rand -base64 9)' >> .env.deploy"
+  echo "  （密码发给面试官即可，页面点功能时会要求输入）"
   exit 1
 fi
+echo "  DEMO_PASSWORD 已设置（长度 ${#DEMO_PASSWORD}）"
 
 echo "==> [2/4] 准备 docker 网络"
 if ! docker network inspect aftersale-net >/dev/null 2>&1; then
@@ -54,7 +57,9 @@ docker compose ps
 IP=$(hostname -I 2>/dev/null | awk '{print $1}')
 echo ""
 echo "部署完成： http://${IP}/"
-echo "访问需要 Basic Auth，账号密码见 deploy/.htpasswd（用户名 demo）"
+echo "  页面可直接打开（不拦首屏），点击功能时才要求输入演示密码 = .env.deploy 的 DEMO_PASSWORD"
+echo "  限流：nginx 30 次/分钟/IP；大模型额度：单 IP 每日 50 次、全局每日 300 次"
 echo ""
 echo "查看日志： docker compose logs -f api"
 echo "看统计：   docker compose exec api python scripts/log_stats.py"
+echo "看额度：   docker compose exec api cat logs/quota.json"

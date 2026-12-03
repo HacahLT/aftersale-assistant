@@ -48,6 +48,12 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
     ]
 
+    # 演示访问控制（第 6 周）
+    # demo_password 为空时不启用认证（本地开发）；部署时必须设置
+    demo_password: str = ""
+    daily_chat_quota: int = 50   # 每个访问者（按 IP）每天可发起的对话数
+    global_daily_quota: int = 300  # 全站每天对话总数上限（额度兜底）
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -43,8 +43,6 @@ services:
     image: aftersale-web:latest
     ports:
       - "80:80"
-    volumes:
-      - ./deploy/.htpasswd:/etc/nginx/.htpasswd:ro
     networks:
       - aftersale-net
     depends_on:
