@@ -31,3 +31,6 @@ logs/
 
 # 部署密钥
 .env.deploy
+
+# 个人求职材料（不进公开仓库，只留在本地）
+docs/interview/
