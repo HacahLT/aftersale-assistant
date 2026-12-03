@@ -2,7 +2,7 @@
 
 企业售后场景作品：知识库问答（RAG，带引用）+ 查/建工单 Agent。
 
-**当前进度：第 6 周完成** —— 混合检索问答 + 拒答 + 查工单 + 报修建单（人工确认）+ LangGraph 对照 + MCP Server；42 题端到端评测通过率 100%；Docker Compose 部署上线，含 `request_id` 可观测与日志统计。
+**当前进度：第 6 周完成，已上线公网演示** —— 混合检索问答 + 拒答 + 查工单 + 报修建单（人工确认）+ LangGraph 对照 + MCP Server；42 题端到端评测通过率 100%；Docker Compose 部署上线（含 token 登录与每日额度），`request_id` 可观测与日志统计。
 
 ## 在线演示
 
@@ -196,8 +196,8 @@ LLM   40.34s  占 78.3%
 aftersale-assistant/
   backend/
     app/
-      api/            # /api/chat、/api/knowledge、/api/tickets
-      core/           # 配置、可观测性（request_id + JSON 日志）
+      api/            # /api/chat、/api/auth、/api/knowledge、/api/tickets
+      core/           # 配置、演示鉴权与额度（auth）、可观测性（request_id + JSON 日志）
       db/             # 连接池、schema.sql、tickets_repo
       models/         # Pydantic 模型
       services/       # agent、llm、chunking、embeddings、tokenize、retrieval、ingest、ticket_proposals
@@ -213,7 +213,7 @@ aftersale-assistant/
   docker-compose.yml  # api + web（db 独立，走 external 网络）
   scripts/deploy.sh   # 服务器一键部署
   assets/             # README 演示截图
-  docs/               # plan/ design/ guide/ adr/ interview/
+  docs/               # plan/ design/ guide/ adr/
 ```
 
 ## 自检脚本
@@ -257,6 +257,7 @@ flowchart LR
 | 建单两阶段确认 | AI 只「提议」，人保留「确认权」；提案取出即删，物理上不可能重复建单 |
 | 拒答用 cos + 首名领先度 | 该答/应拒题在 cos 上间隙为负，单靠固定阈值分不开 |
 | 自建 request_id + JSON 日志 | 单人项目上 Langfuse 是多余运维；日志格式标准，将来可平滑接入 |
+| 演示额度按客户端 IP 记，不按 token | 按 token 记的话，重新登录换个新 token 额度就重置了，限制形同虚设 |
 
 
 ## 进阶：LangGraph 对照版与 MCP Server
@@ -265,7 +266,7 @@ flowchart LR
 
 ### 一、LangGraph 对照版
 
-用手写 Function Calling 和 LangGraph 两种方式实现同一个 Agent，用于对比「工具封装 / 循环控制 / 状态管理」三处差异（见 [第 4 周面试要点](docs/interview/第4周-Agent面试要点.md)）。
+用手写 Function Calling 和 LangGraph 两种方式实现同一个 Agent，用于对比「工具封装 / 循环控制 / 状态管理」三处差异（对比结论见 [AI 应用设计要点](docs/design/AI应用设计要点.md)）。
 
 ```powershell
 cd D:\work\Code\aftersale-assistant
@@ -321,5 +322,5 @@ npx -y @modelcontextprotocol/inspector .\.venv\Scripts\python.exe backend\script
 
 ## 后续
 
-第 4 周完成。按计划进入 **第 5 周：评测出数字**（黄金集 30–50 题 + 准确率表），然后第 6 周部署上线。
-同时按「边做边投」更新简历并投递。详见 [学习与作品计划](docs/plan/学习与作品计划.md)。
+第 6 周完成，演示站已上线。剩下的第 7 周是打磨：README 收尾、演示视频、面试材料整理（私人材料不入库）。
+求职并行推进中。详见 [学习与作品计划](docs/plan/学习与作品计划.md)。
