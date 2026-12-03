@@ -2,8 +2,6 @@
 
 企业售后场景作品：知识库问答（RAG，带引用）+ 查/建工单 Agent。
 
-**当前进度：第 6 周完成，已上线公网演示** —— 混合检索问答 + 拒答 + 查工单 + 报修建单（人工确认）+ LangGraph 对照 + MCP Server；42 题端到端评测通过率 100%；Docker Compose 部署上线（含 token 登录与每日额度），`request_id` 可观测与日志统计。
-
 ## 在线演示
 
 **<http://8.148.236.237/>** —— 页面可直接打开；点功能时输入演示密码（单独提供）。
@@ -141,7 +139,7 @@ cp .env.deploy.example .env.deploy && vi .env.deploy
 bash scripts/deploy.sh
 ```
 
-访问 `http://<服务器IP>/`。**首屏不拦**（面试官能直接看到界面和架构说明），点「发送」/「查询工单」时才弹登录框要演示密码。
+访问 `http://<服务器IP>/`。**首屏不拦**（访客能直接看到界面和架构说明），点「发送」/「查询工单」时才弹登录框要演示密码。
 
 ### 访问控制：不让人把我的额度烧完
 
@@ -237,7 +235,7 @@ aftersale-assistant/
 
 ```mermaid
 flowchart LR
-    U["用户 / 面试官"] --> W["web<br/>Nginx：限流 · SSE 不缓冲"]
+    U["用户 / 访客"] --> W["web<br/>Nginx：限流 · SSE 不缓冲"]
     W --> A["api<br/>FastAPI：登录鉴权 · 每日额度 · 手写 Agent 循环 · SSE · 可观测"]
     A <--> M["DeepSeek deepseek-flash"]
     A <--> E["硅基流动 bge-m3（1024 维）"]
@@ -320,7 +318,13 @@ npx -y @modelcontextprotocol/inspector .\.venv\Scripts\python.exe backend\script
 > 1. `get_ticket` / `search_knowledge` 依赖数据库，运行前需开 SSH 隧道（`ssh -N pg-aftersale`）；
 > 2. `mcp` 依赖锁定在 **1.x**（2.0 起 `FastMCP` 改名 `MCPServer`、模块路径变更，API 不兼容），`requirements.txt` 已写 `mcp>=1.0.0,<2`。
 
-## 后续
+## 文档
 
-第 6 周完成，演示站已上线。剩下的第 7 周是打磨：README 收尾、演示视频、面试材料整理（私人材料不入库）。
-求职并行推进中。详见 [学习与作品计划](docs/plan/学习与作品计划.md)。
+| 想了解 | 看哪份 |
+|---|---|
+| 整体流程与每个功能的实现 | [项目流程与功能说明](docs/guide/项目流程与功能说明.md) |
+| 怎么部署、怎么排障 | [部署与运维手册](docs/guide/部署与运维手册.md) |
+| 数据库与本地 SSH 隧道 | [数据库部署与 SSH 隧道手册](docs/guide/数据库部署与SSH隧道手册.md) |
+| 为什么这么选型 | [ADR-001 存储选型](docs/adr/ADR-001-存储选型.md) · [ADR-002 公网访问控制](docs/adr/ADR-002-公网访问控制选型.md) |
+| 设计取舍与常见追问 | [AI 应用设计要点](docs/design/AI应用设计要点.md) |
+| 分周计划与过程记录 | [学习与作品计划](docs/plan/学习与作品计划.md) |
