@@ -154,7 +154,6 @@ search_knowledge("空调保修多久") → found: true, reason: strong, max_cos:
 - [x] 三条演示脚本稳定（知识问答带引用 / 查单 / 建单确认）
 - [x] LangGraph 版三场景可跑，能讲清三处差异
 - [x] MCP Server 可被外部客户端发现并调用
-- [ ] 简历更新并投递（第 8 周持续做）
 
 ---
 
