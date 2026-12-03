@@ -148,6 +148,11 @@ bash scripts/deploy.sh
 
 完整步骤、排障表与运维命令见 [部署与运维手册](docs/guide/部署与运维手册.md)。
 
+### 部署后的容器
+
+![容器状态：api / web 运行中，api 健康检查通过](assets/image-20261203115003378.png)
+
+## 可观测性（第 6 周）
 ## 可观测性（第 6 周）
 
 每条请求有唯一 `request_id`，贯穿全链路并写 JSON Lines 日志到 `logs/app.jsonl`：
@@ -170,6 +175,10 @@ LLM   40.34s  占 78.3%
 **能回答**：这次为什么慢（慢在模型还是检索）、哪个工具被调最多、有没有失败。
 
 容器内部看统计：`docker compose exec api python scripts/log_stats.py`
+
+### 监控统计图：`log_stats`
+
+![日志统计：请求量、对话耗时 P50/P95、耗时构成（LLM / 工具）、工具调用次数](assets/image-20261203115802913.png)
 
 ## 项目结构
 
